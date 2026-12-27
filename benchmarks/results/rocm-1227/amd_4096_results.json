@@ -1,0 +1,33 @@
+{
+  "device": "Radeon 8060S Graphics",
+  "torch": "2.9.1+rocm7.13.0",
+  "has_varlen_attn": false,
+  "runs": [
+    {
+      "model": "bge-m3",
+      "mode": "padded",
+      "texts_per_sec": 330.5,
+      "bulk_sec_median": 12.3915,
+      "online_ms": {
+        "1": 7.49,
+        "32": 436.63,
+        "256": 1882.71
+      },
+      "peak_mem_mb": 2523.8,
+      "min_cos_vs_hf": 0.9999418
+    },
+    {
+      "model": "qwen3-0.6b",
+      "mode": "padded",
+      "texts_per_sec": 124.9,
+      "bulk_sec_median": 32.7825,
+      "online_ms": {
+        "1": 18.76,
+        "32": 1448.0,
+        "256": 6965.46
+      },
+      "peak_mem_mb": 10361.7,
+      "min_cos_vs_hf": 0.9999893
+    }
+  ]
+}

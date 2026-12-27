@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" width="360" height="96" role="img" aria-label="VJet Logo">
+  <defs>
+    <linearGradient id="vjet-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="vjet-trail" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+  <!-- Speed vector trails -->
+  <rect x="14" y="34" width="24" height="4" rx="2" fill="url(#vjet-trail)"/>
+  <rect x="6" y="46" width="32" height="4" rx="2" fill="url(#vjet-trail)"/>
+  <rect x="18" y="58" width="20" height="4" rx="2" fill="url(#vjet-trail)"/>
+  <!-- Minimalist delta jet arrow (V + Jet) -->
+  <path d="M40 20 L106 48 L40 76 L56 48 Z" fill="url(#vjet-grad)"/>
+  <path d="M56 48 L106 48 L40 76 Z" fill="#1D4ED8" fill-opacity="0.35"/>
+  <!-- Wordmark -->
+  <text x="124" y="61" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2" fill="#0F172A">V<tspan fill="url(#vjet-grad)">Jet</tspan></text>
+  <text x="126" y="80" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="1.6" fill="#64748B">VECTOR INFERENCE ENGINE</text>
+</svg>

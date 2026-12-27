@@ -1,0 +1,117 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU (16GB, x86_64 WSL2, models read into RAM /dev/shm)",
+  "note": "Merged runs from rtx3080_vs_vllm (HF + ours), fixed vLLM invocation, and SGLang (triton backend, disable_radix_cache=True).",
+  "runs": [
+    {
+      "tag": "qwen3-0.6b",
+      "backend": "hf",
+      "model": "Qwen/Qwen3-Embedding-0.6B",
+      "n_large": 4096,
+      "cold_start_sec": 9.24,
+      "texts_per_sec": 70.7,
+      "bulk_sec_median": 57.946,
+      "online_ms": {
+        "1": 43.96,
+        "32": 40775.55,
+        "256": 9897.56
+      },
+      "gpu_mem_used_mb": 15348.0,
+      "torch_peak_mb": 10079.4,
+      "min_cos_vs_hf": 0.9999998
+    },
+    {
+      "tag": "qwen3-0.6b",
+      "backend": "ours",
+      "model": "Qwen/Qwen3-Embedding-0.6B",
+      "n_large": 4096,
+      "cold_start_sec": 7.64,
+      "texts_per_sec": 370.6,
+      "bulk_sec_median": 11.0535,
+      "online_ms": {
+        "1": 26.99,
+        "32": 115.81,
+        "256": 837.85
+      },
+      "gpu_mem_used_mb": 5190.0,
+      "torch_peak_mb": 1533.1,
+      "min_cos_vs_hf": 0.9999941
+    },
+    {
+      "tag": "bge-m3",
+      "backend": "hf",
+      "model": "BAAI/bge-m3",
+      "n_large": 4096,
+      "cold_start_sec": 7.65,
+      "texts_per_sec": 407.5,
+      "bulk_sec_median": 10.0517,
+      "online_ms": {
+        "1": 15.86,
+        "32": 350.82,
+        "256": 1511.06
+      },
+      "gpu_mem_used_mb": 7282.0,
+      "torch_peak_mb": 2400.8,
+      "min_cos_vs_hf": 0.9999999
+    },
+    {
+      "tag": "bge-m3",
+      "backend": "ours",
+      "model": "BAAI/bge-m3",
+      "n_large": 4096,
+      "cold_start_sec": 7.67,
+      "texts_per_sec": 551.5,
+      "bulk_sec_median": 7.4274,
+      "online_ms": {
+        "1": 23.71,
+        "32": 75.78,
+        "256": 490.4
+      },
+      "gpu_mem_used_mb": 4896.0,
+      "torch_peak_mb": 1315.8,
+      "min_cos_vs_hf": 0.999975
+    },
+    {
+      "tag": "qwen3-0.6b",
+      "backend": "vllm",
+      "cold_start_sec": 49.89,
+      "texts_per_sec": 379.3,
+      "bulk_sec_median": 10.7978,
+      "online_ms": {
+        "1": 13.16,
+        "32": 63.93,
+        "256": 345.06
+      },
+      "gpu_mem_used_mb": 15127.0,
+      "min_cos_vs_hf": 0.9999895
+    },
+    {
+      "tag": "bge-m3",
+      "backend": "vllm",
+      "cold_start_sec": 45.61,
+      "texts_per_sec": 510.6,
+      "bulk_sec_median": 8.0218,
+      "online_ms": {
+        "1": 10.13,
+        "32": 88.17,
+        "256": 539.24
+      },
+      "gpu_mem_used_mb": 4991.0,
+      "min_cos_vs_hf": 0.9999521
+    },
+    {
+      "tag": "qwen3-0.6b",
+      "backend": "sglang",
+      "sglang_version": "1.0.1",
+      "cold_start_sec": 45.68,
+      "texts_per_sec": 368.4,
+      "bulk_sec_median": 11.1184,
+      "online_ms": {
+        "1": 18.75,
+        "32": 121.58,
+        "256": 834.1
+      },
+      "gpu_mem_used_mb": 12944.0,
+      "min_cos_vs_hf": 0.9999848
+    }
+  ]
+}

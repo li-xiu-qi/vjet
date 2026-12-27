@@ -1,0 +1,44 @@
+{
+  "device": "NVIDIA RTX Spark N1X (6144-core Blackwell RTX GPU)",
+  "torch": "2.16.0+cu132",
+  "capability": [
+    12,
+    1
+  ],
+  "gpu_free_gb_before": 93.7,
+  "hf_sorted_tps": 180.1,
+  "hf_unsorted_tps": 121.4,
+  "hf_online_ms": {
+    "1": 30.41,
+    "32": 252.4,
+    "256": 2104.12
+  },
+  "qwen_supports_packed": true,
+  "qwen_min_cos_vs_hf": 0.99999702,
+  "qwen_mean_cos_vs_hf": 0.99999803,
+  "qwen_ours_tps": 423.8,
+  "qwen_ours_online_ms": {
+    "1": 11.54,
+    "32": 73.41,
+    "256": 586.06
+  },
+  "qwen_ours_peak_mem_mb": 2724.1,
+  "bge_dense_min_cos_vs_hf": 0.99999219,
+  "bge_dense_mean_cos_vs_hf": 0.99999893,
+  "bge_ours_tps": 892.9,
+  "sparse_sample_keys_count": 26,
+  "colbert_shapes": [
+    [
+      54,
+      1024
+    ],
+    [
+      75,
+      1024
+    ]
+  ],
+  "colbert_maxsim_self_top1": 0,
+  "reranker_logits_cos": 1.0,
+  "reranker_max_abs_diff": 0.0,
+  "reranker_docs_per_s": 1370.6
+}

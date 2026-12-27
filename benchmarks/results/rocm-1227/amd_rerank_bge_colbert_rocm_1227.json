@@ -1,0 +1,56 @@
+{
+  "torch": "2.9.1+rocm7.13.0",
+  "device": "Radeon 8060S Graphics",
+  "reranker": {
+    "logits_cos_vs_hf": 1.0,
+    "logits_max_abs_diff": 0.0,
+    "score_mean_abs_diff": 0.0,
+    "docs_per_s_bs64_single_query": 284.3,
+    "sample_ours": [
+      5.352,
+      -10.992,
+      -6.707
+    ],
+    "sample_hf": [
+      5.352,
+      -10.992,
+      -6.707
+    ]
+  },
+  "bge_dense": {
+    "min_cos_vs_hf": 0.9999757409095764,
+    "mean_cos_vs_hf": 0.9999983310699463,
+    "dim": 1024,
+    "ours_texts_per_s": 149.6,
+    "supports_packed": false
+  },
+  "colbert": {
+    "n_vecs": 16,
+    "sample_shapes": [
+      [
+        62,
+        1024
+      ],
+      [
+        86,
+        1024
+      ],
+      [
+        111,
+        1024
+      ],
+      [
+        136,
+        1024
+      ]
+    ],
+    "maxsim_self_rank": 0,
+    "maxsim_scores_first4": [
+      62.0,
+      60.2654,
+      59.0458,
+      58.9089
+    ],
+    "dim_per_token": 1024
+  }
+}

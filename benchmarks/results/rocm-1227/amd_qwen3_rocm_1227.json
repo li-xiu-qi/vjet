@@ -1,0 +1,10 @@
+{
+  "device": "Radeon 8060S Graphics",
+  "torch": "2.9.1+rocm7.13.0",
+  "supports_packed": false,
+  "min_cos_vs_hf": 0.9999963045120239,
+  "mean_cos_vs_hf": 0.9999980330467224,
+  "ours_texts_per_s": 76.5,
+  "hf_sorted_tps": 79.2,
+  "hf_unsorted_tps": 55.6
+}

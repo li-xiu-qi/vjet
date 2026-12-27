@@ -1,0 +1,24 @@
+{
+  "fastembed_version": "0.10.0",
+  "n_texts": 512,
+  "runs": [
+    {
+      "variant": "fp32",
+      "ours_texts_per_sec": 92.0,
+      "fastembed_texts_per_sec": 84.9,
+      "ours_sec": 5.564,
+      "fastembed_sec": 6.032,
+      "ratio_ours_vs_fe": 1.08,
+      "min_cos_ours_vs_fe": 1.0
+    },
+    {
+      "variant": "int8",
+      "ours_texts_per_sec": 132.2,
+      "fastembed_texts_per_sec": 153.0,
+      "ours_sec": 3.873,
+      "fastembed_sec": 3.346,
+      "ratio_ours_vs_fe": 0.86,
+      "min_cos_ours_vs_fe": 0.9891838
+    }
+  ]
+}

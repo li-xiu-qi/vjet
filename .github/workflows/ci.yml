@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package (stdlib only)
+        run: pip install --no-deps -e .
+      - name: Run unit tests (stdlib environment, torch tests skip)
+        run: python -B -m unittest discover -s tests
+
+  torch-cpu-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install torch CPU, transformers and package
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.45" numpy "onnxruntime>=1.19" "tokenizers>=0.20,<1.0"
+          pip install --no-deps -e .
+      - name: Run all unit tests (including torch CPU tests)
+        run: python -B -m unittest discover -s tests
+
+  release-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install minimal + ONNX extras for isolated audit probe
+        run: |
+          pip install --no-deps -e .
+          pip install "onnxruntime>=1.19" "tokenizers>=0.20,<1.0" numpy
+      - name: Run release audit
+        run: python -B scripts/audit_release.py .
