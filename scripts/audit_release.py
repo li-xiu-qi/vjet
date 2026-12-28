@@ -293,7 +293,10 @@ def _check_links(root: pathlib.Path) -> list[dict[str, str]]:
                 continue
             t = urllib.parse.unquote(t)
             try:
-                exists = (rfile.parent / t).resolve().exists()
+                if rel_file.startswith("docs/") and t.startswith("/"):
+                    exists = (root / "docs" / "public" / t.lstrip("/")).resolve().exists()
+                else:
+                    exists = (rfile.parent / t).resolve().exists()
             except Exception:
                 exists = False
             if not exists:

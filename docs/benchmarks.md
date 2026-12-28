@@ -1,6 +1,8 @@
 # Benchmarks
 
-All numbers below are measured on real hardware, strictly serially (one backend process/server at a time on the GPU), reporting **worst-case cosine similarity (`min_cos_vs_hf`)** against a Hugging Face fp16 reference on the same machine — never just averages.
+All numbers below are measured on real hardware, strictly serially (one backend process/server at a time on the GPU), reporting **worst-case cosine similarity (`min_cos_vs_hf`)** against a Hugging Face fp16 reference on the same machine, never just averages.
+
+![VJet throughput, cold start and VRAM comparison](/benchmark-overview.svg)
 
 ## Rules for fair comparison
 

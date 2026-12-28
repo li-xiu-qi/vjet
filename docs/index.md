@@ -24,14 +24,22 @@ features:
   - title: One-pass multi-vector heads
     details: Dense vectors, sparse lexical weights, and ColBERT token multi-vectors from a single backbone pass via encode_hybrid, plus cross-encoder and causal Yes/No rerankers.
   - title: Standards-compatible HTTP
-    details: OpenAI /v1/embeddings, TEI /embed, and Cohere/Jina rerank protocols with optional orjson serialization and Bearer auth — no FastAPI or Go required.
+    details: OpenAI /v1/embeddings, TEI /embed, and Cohere/Jina rerank protocols with optional orjson serialization and Bearer auth, without FastAPI or Go.
   - title: Verified parity, honest numbers
     details: Every benchmark records worst-case cosine parity (min_cos_vs_hf) against Hugging Face on identical corpus, precision, and max_length.
 ---
 
 ## Why VJet exists
 
-Most general LLM serving engines (vLLM, SGLang) are built first for autoregressive decoding; embedding endpoints ride on the generation runtime. **VJet** is the opposite: a small Python package that only computes vectors and relevance scores. It starts in seconds, uses a fraction of the GPU memory, and exposes clean Python, CLI, and HTTP interfaces.
+General LLM serving engines (vLLM, SGLang) are built first for autoregressive text generation: serving embeddings means 45s+ cold starts and 10+ GB of VRAM. Hugging Face and Sentence-Transformers are easy to import, but slow on variable-length batches.
+
+**VJet** gives you both: a lightweight Python package that starts in seconds, uses a fraction of the GPU memory, and exposes clean Python, CLI, and HTTP interfaces.
+
+## Benchmarks at a glance
+
+![VJet throughput, cold start and VRAM comparison](/benchmark-overview.svg)
+
+Full tables, ROCm numbers, and raw JSON logs live in [Benchmarks](./benchmarks.md).
 
 ## Scope boundary
 
