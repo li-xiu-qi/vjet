@@ -542,6 +542,83 @@ def _check_placeholders(root: pathlib.Path) -> list[dict[str, str]]:
     return warnings
 
 
+_SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def _parse_skill_frontmatter(text: str) -> tuple[dict[str, str], str | None]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, "missing leading --- frontmatter"
+    end = None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            end = i
+            break
+    if end is None:
+        return {}, "missing closing --- frontmatter"
+    fields: dict[str, str] = {}
+    for line in lines[1:end]:
+        if ":" not in line or line.startswith((" ", "\t")):
+            continue
+        key, val = line.split(":", 1)
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        fields[key.strip()] = val
+    return fields, None
+
+
+def _check_skills(root: pathlib.Path) -> list[dict[str, str]]:
+    errors: list[dict[str, str]] = []
+
+    claude_md = root / "CLAUDE.md"
+    if not claude_md.is_file():
+        errors.append(_item("SKILL_CLAUDE_STUB", "CLAUDE.md must exist and import @AGENTS.md", "CLAUDE.md"))
+    else:
+        body = _read_text(claude_md).replace("\r\n", "\n").strip()
+        if body != "@AGENTS.md":
+            errors.append(_item("SKILL_CLAUDE_STUB", "CLAUDE.md must contain only '@AGENTS.md'", "CLAUDE.md"))
+
+    agents_md = root / "AGENTS.md"
+    if agents_md.is_file():
+        n_agents = len(_read_text(agents_md).replace("\r\n", "\n").splitlines())
+        if n_agents > 200:
+            errors.append(_item("SKILL_AGENTS_BUDGET", f"AGENTS.md has {n_agents} lines (budget: 200)", "AGENTS.md"))
+
+    for base_rel in (".claude/skills", "skills"):
+        base = root / base_rel
+        if not base.is_dir():
+            continue
+        for entry in sorted(base.iterdir()):
+            if not entry.is_dir() or entry.name.startswith("."):
+                continue
+            rel_dir = f"{base_rel}/{entry.name}"
+            skill_md = entry / "SKILL.md"
+            rel_file = f"{rel_dir}/SKILL.md"
+            if not skill_md.is_file():
+                errors.append(_item("SKILL_MISSING", f"missing SKILL.md in {rel_dir}", rel_file))
+                continue
+            text = _read_text(skill_md).replace("\r\n", "\n")
+            n_lines = len(text.splitlines())
+            if n_lines > 300:
+                errors.append(_item("SKILL_BUDGET", f"{rel_file} has {n_lines} lines (budget: 300)", rel_file))
+            fields, fm_err = _parse_skill_frontmatter(text)
+            if fm_err is not None:
+                errors.append(_item("SKILL_FRONTMATTER", f"{rel_file}: {fm_err}", rel_file))
+                continue
+            name = fields.get("name", "")
+            desc = fields.get("description", "")
+            if name != entry.name or not _SKILL_NAME_RE.match(name):
+                errors.append(
+                    _item("SKILL_NAME", f"{rel_file}: name '{name}' must equal directory name and match ^[a-z0-9][a-z0-9-]{{0,63}}$", rel_file)
+                )
+            if len(desc) < 30 or "use when" not in desc.lower():
+                errors.append(
+                    _item("SKILL_DESCRIPTION", f"{rel_file}: description must be >= 30 chars and state when to use it ('Use when ...')", rel_file)
+                )
+    return errors
+
+
 def audit(repo_root: str | os.PathLike) -> dict:
     sys.dont_write_bytecode = True
     root = pathlib.Path(os.fspath(repo_root))
@@ -572,6 +649,7 @@ def audit(repo_root: str | os.PathLike) -> dict:
         lambda: _check_extras(root, project) if project is not None else [],
         lambda: _check_privacy(root),
         lambda: _check_onnx_no_transformers(root),
+        lambda: _check_skills(root),
     ):
         try:
             errors.extend(fn())

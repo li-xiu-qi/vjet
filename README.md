@@ -122,6 +122,12 @@ with EmbeddingClient("http://127.0.0.1:8000", api_key="sk-my-secret") as client:
 
 `vjet serve` exposes OpenAI `POST /v1/embeddings`, TEI `POST /embed` and `POST /rerank`, Cohere/Jina `POST /v1/rerank`, plus `GET /health`, `/info`, `/metrics`, `/v1/models` over HTTP/1.1 keep-alive — pure stdlib + optional `orjson`. Full reference: [docs/http-api.md](https://github.com/li-xiu-qi/vjet/blob/main/docs/http-api.md).
 
+## AI coding assistants
+
+VJet ships a dedicated skill for coding assistants: [skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md). It teaches assistants the right install extras, entrypoint arguments, return shapes and `rerank` parameter names (`documents` / `top_k` in Python vs `texts` / `top_n` in HTTP).
+
+Copy it into your own project's `.claude/skills/vjet/SKILL.md` (or pass the file path directly to your assistant). You do not need to vendor the whole VJet repo to use it. Contributors developing VJet itself have five engineering and performance skills under `.claude/skills/`, indexed in [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md).
+
 ## Documentation & benchmarks
 
 - **Documentation site (VitePress)**: [li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) · [Architecture](https://github.com/li-xiu-qi/vjet/blob/main/docs/architecture.md) · [Model coverage](https://github.com/li-xiu-qi/vjet/blob/main/docs/models.md)

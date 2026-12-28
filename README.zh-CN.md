@@ -122,6 +122,12 @@ with EmbeddingClient("http://127.0.0.1:8000", api_key="sk-my-secret") as client:
 
 `vjet serve` 基于 Python 标准库 HTTP/1.1 keep-alive（可选 `orjson` 加速），提供 OpenAI `/v1/embeddings`、TEI `/embed` 与 `/rerank`、Cohere/Jina `/v1/rerank` 以及 `/health`、`/info`、`/metrics`、`/v1/models`。接口细节见 [docs/http-api.md](https://github.com/li-xiu-qi/vjet/blob/main/docs/http-api.md)。
 
+## AI 编码助手
+
+VJet 内置了给编码助手使用的 Skill 文件：[skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md)，教助手用对安装 extra、入口参数、返回结构，以及 Python 与 HTTP 接口里不同的 `rerank` 参数名（`documents` / `top_k` 对应 `texts` / `top_n`）。
+
+把它复制到你自己项目的 `.claude/skills/vjet/SKILL.md`（或直接把文件路径交给编码助手阅读）即可，不需要把整个 VJet 仓库源码放进你的项目。在 VJet 仓库内部做开发的贡献者，另有 `.claude/skills/` 下的 5 个工程与性能优化 Skill（索引见 [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)）。
+
 ## 文档与基准
 
 - **在线文档站（VitePress）**：[li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) · [架构](https://github.com/li-xiu-qi/vjet/blob/main/docs/architecture.md) · [模型矩阵](https://github.com/li-xiu-qi/vjet/blob/main/docs/models.md) · [基准实测](https://github.com/li-xiu-qi/vjet/blob/main/docs/benchmarks.md)
