@@ -2,9 +2,9 @@
   <img src="https://raw.githubusercontent.com/li-xiu-qi/vjet/main/docs/public/logo.svg" alt="VJet Logo" width="320" />
 </p>
 
-<p align="center">
-  <strong>像普通 Python 库一样轻，跑出推理引擎的速度。</strong>
-</p>
+<h3 align="center">
+  专为向量嵌入与重排序打造的高性能推理引擎。
+</h3>
 
 <p align="center">
   <a href="https://github.com/li-xiu-qi/vjet/blob/main/README.md">English</a> · <strong>简体中文</strong>
@@ -20,15 +20,26 @@
 <p align="center">
   <a href="https://li-xiu-qi.github.io/vjet/zh/quickstart">快速上手</a> &nbsp;·&nbsp;
   <a href="https://li-xiu-qi.github.io/vjet/zh/">在线文档</a> &nbsp;·&nbsp;
+  <a href="https://li-xiu-qi.github.io/vjet/zh/models">模型矩阵</a> &nbsp;·&nbsp;
   <a href="https://li-xiu-qi.github.io/vjet/zh/benchmarks">基准实测</a> &nbsp;·&nbsp;
   <a href="https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md">Agent Skill</a>
 </p>
 
-vLLM、SGLang 这类通用大模型引擎主要面向文本生成，拿来跑向量往往要等 45 秒冷启动、占掉十几 GB 显存；Hugging Face 和 Sentence-Transformers 导入省事，但在变长批量推理上速度偏慢。
+**VJet** 是一个面向向量嵌入、文档重排与多模态编码的 Python 推理引擎。既能像普通 Python 库一样直接调用，也能独立部署为 API 服务，在 GPU 和 CPU 上兼顾快启动、高吞吐与低显存占用。
 
-**VJet** 是一个专门做向量和重排的 Python 推理引擎：像普通库一样直接 `import`，几秒启动、低显存跑出引擎级吞吐，也自带兼容 OpenAI / TEI / Cohere 协议的轻量 HTTP 服务。
+**性能设计**
+- **无填充打包执行**：CUDA 上结合 `varlen_attn` 与融合 Triton 算子（RMSNorm、rotary、SwiGLU），消除变长批量的填充浪费。
+- **单次前向多路输出**：`encode_hybrid` 一次骨干前向同时算出稠密向量、稀疏词权重和 ColBERT 多向量。
+- **零 PyTorch 的 CPU / 端侧后端**：`OnnxEmbeddingEngine` 与 `OnnxReranker` 基于 `onnxruntime` 和 Rust `tokenizers`，无需安装 `torch` 或 `transformers`。
+- **低开销 HTTP 服务**：纯标准库 HTTP/1.1 keep-alive 服务，可选 `orjson` 直接序列化 NumPy 数组。
 
-## 性能概览
+**生态无缝兼容**
+- **兼容主流协议**：开箱提供 OpenAI `/v1/embeddings`、TEI `/embed` 与 `/rerank`、Cohere/Jina `/v1/rerank`、`/health` 与 `/metrics`。
+- **无缝搭配 RAG 与向量库**：可直接作为 Milvus、Qdrant、LangChain、LlamaIndex 的轻量向量与重排算力层。
+- **Sentence-Transformers 兼容层**：内置 `SentenceEncoder`（`encode`、`similarity`），低成本迁移现有代码。
+- **免改源码扩展**：通过 `register_profile_builder` 和 `register_packed_adapter` 接入自定义 Hugging Face 模型架构。
+
+## 性能与对比
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/li-xiu-qi/vjet/main/docs/public/benchmark-overview-zh.svg" alt="VJet 吞吐量、冷启动与显存占用对比图" width="100%" />
@@ -42,69 +53,70 @@ vLLM、SGLang 这类通用大模型引擎主要面向文本生成，拿来跑向
 | PyTorch 显存（`Qwen3-0.6B`, 3080） | **1.5 GB**（总占用 5.2 GB） | 15.1 GB | - | 10.1 GB（总占用 15.3 GB） |
 | 相对 HF 精度（`min_cos_vs_hf`） | **0.99996 - 0.99999** | 0.99995 - 0.99999 | 0.99987 - 0.99999 | 参考基准 |
 
-在 CPU 上，无 PyTorch 的 ONNX FP32 后端在余弦 `1.0` 下比 **FastEmbed 0.10 快 +8.4%**。完整数据、ROCm 实测和原始 JSON 日志见 [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)。
+在 CPU 上，VJet ONNX FP32 在余弦 `1.0` 下比 **FastEmbed 0.10 快 +8.4%**。完整数据、ROCm 对比与原始 JSON 日志见 [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)。
 
-## 功能一览
+| 对比维度 | **VJet** | vLLM / SGLang | HF TEI | FastEmbed | Sentence-Transformers |
+|---|---|---|---|---|---|
+| Python 库 + CLI + HTTP | **✅ 三合一** | ⚠️ 重型运行时 | ❌ 仅 HTTP | ❌ 仅库 | ❌ 仅库 |
+| 稠密向量（Dense） | **✅** | ✅ | ✅ | ✅ | ✅ |
+| 单次前向 Dense + Sparse + ColBERT | **✅** | ❌ | ❌（仅 SPLADE） | ❌（分开跑） | ❌ |
+| 文档重排（分类头 + CausalLM） | **✅ 双支持** | ✅ | ⚠️ 仅分类头 | ⚠️ 仅 ONNX | ✅ |
+| 多模态向量 | **✅（`jina-v4`）** | ⚠️ 部分 VLM | ❌ | ✅（CLIP） | ✅（CLIP） |
+| CUDA 打包 `varlen_attn` + Triton | **✅** | ✅ | ✅（FlashAttn） | ❌ | ❌（padded） |
+| 无 PyTorch 纯 CPU（ONNX） | **✅** | ❌ | ✅（Rust） | ✅ | ⚠️ 可选 |
+| 启动与显存（`Qwen3-0.6B`, 3080） | **7.6 s / 1.5 GB torch** | 45 - 50 s / 13 - 15 GB | 快（Rust） | 快（ONNX） | 约 9 s / 3 - 10 GB |
 
-| 功能 | 入口类 | 说明 |
+## 支持的模型与硬件
+
+| 推理类型 | 架构 | 支持的模型 |
 |---|---|---|
-| 稠密、稀疏与 ColBERT 向量 | `EmbeddingEngine`, `SentenceEncoder` | CUDA 上通过打包 `varlen_attn` 和融合 Triton 算子加速，`encode_hybrid` 一次前向同时算完三种向量；提供 Sentence-Transformers 兼容封装 |
-| 文档重排 | `CrossEncoderReranker` | 支持常规交叉编码器（`bge-reranker-v2-m3`，与 HF 误差 `0.0`）和因果 Yes/No 重排（`Qwen3-Reranker`） |
-| 图文多模态 | `MultiModalEncoder` | 支持 `jina-embeddings-v4` 图文单向量与多向量，可按任务切换 LoRA |
-| 纯 CPU / 无 PyTorch | `OnnxEmbeddingEngine`, `OnnxReranker` | 基于 `onnxruntime` 和 Rust `tokenizers`，不装 `torch` 和 `transformers` 也能运行 |
+| Dense + Sparse + ColBERT | XLM-RoBERTa | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) |
+| Dense（因果） | Qwen3 / Qwen2 | [Qwen/Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B)、[BAAI/bge-code-v1](https://huggingface.co/BAAI/bge-code-v1)、[jinaai/jina-code-embeddings-0.5b](https://huggingface.co/jinaai/jina-code-embeddings-0.5b) |
+| Dense（编码器） | BERT / MPNet / ModernBERT / Nomic / GTE / Gemma | [BAAI/bge-base-zh-v1.5](https://huggingface.co/BAAI/bge-base-zh-v1.5)、[BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5)、[Alibaba-NLP/gte-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-modernbert-base)、[nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5)、[google/embeddinggemma-300m](https://huggingface.co/google/embeddinggemma-300m)、[jinaai/jina-embeddings-v3](https://huggingface.co/jinaai/jina-embeddings-v3)、[jinaai/jina-embeddings-v5-text-small](https://huggingface.co/jinaai/jina-embeddings-v5-text-small) |
+| 重排（Rerank） | Cross-encoder / CausalLM | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3)、ModernBERT rerankers、[Qwen/Qwen3-Reranker-0.6B](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) |
+| 图文多模态 | Jina v4 | [jinaai/jina-embeddings-v4](https://huggingface.co/jinaai/jina-embeddings-v4) |
 
-VJet 只负责向量计算和重排，不包含向量数据库、ANN 索引、模型训练或文本生成。完整模型列表见 [模型支持矩阵](https://li-xiu-qi.github.io/vjet/zh/models)。
+| 硬件平台 | 后端 | 加速方式 |
+|---|---|---|
+| **NVIDIA CUDA**（x86_64 与 ARM64 / GB10） | PyTorch（`[torch,kernels]`） | 打包 `varlen_attn` + 融合 Triton 算子（`qwen3`、`qwen2`、CLS `xlm-roberta`）；其余模型走按长度排序 padded |
+| **AMD ROCm**（RDNA 3.5 / 8060S） | PyTorch（`[torch]`） | 按长度排序 padded + AOTriton（`TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`） |
+| **CPU / 端侧 / DirectML**（x86_64 与 ARM64） | ONNX Runtime（`[onnx]`） | 零 PyTorch 的 `onnxruntime` + Rust `tokenizers`（FP32 / INT8） |
+| **CPU**（全平台） | PyTorch（`[torch]`，`device="cpu"`） | 按长度排序 padded |
+
+完整支持矩阵与自定义架构接入见 [模型支持矩阵](https://li-xiu-qi.github.io/vjet/zh/models) · [部署、调优与排障](https://li-xiu-qi.github.io/vjet/zh/deployment)。
 
 ## 快速上手
 
-### 1. 安装
+### 安装
 
-需要 Python 3.10+。目前还没发到 PyPI，请从源码安装（使用 GPU 请先装好对应 CUDA 或 ROCm 版本的 PyTorch）：
+需要 Python 3.10+，当前从源码安装（使用 GPU 请先装好对应 CUDA 或 ROCm 版本的 PyTorch）：
 
 ```bash
-git clone https://github.com/li-xiu-qi/vjet.git
-cd vjet
-
-# PyTorch 文本引擎（向量 + 重排）
-pip install -e ".[torch]"
-
-# 推荐：融合 Triton 算子 + HTTP orjson + ONNX CPU 支持
-pip install -e ".[torch,kernels,http,onnx]"
+git clone https://github.com/li-xiu-qi/vjet.git && cd vjet
+pip install -e ".[torch,kernels,http,onnx]"   # 或按需装 ".[torch]" / ".[onnx]"
 ```
 
-基础包采用懒加载，不强制依赖任何第三方库。可选 extras：`torch`、`kernels`、`multimodal`、`http`、`onnx`、`export`。
-
-### 2. Python 调用
-
-所有引擎都支持 `with` 上下文管理（退出时自动 `close()`）。纯 CPU 环境传 `device="cpu"`；Python 引擎默认 `local_files_only=True`，需要从 Hugging Face 下载模型时请传 `local_files_only=False`：
+### Python
 
 ```python
 from vjet import CrossEncoderReranker, EmbeddingEngine
 
 with EmbeddingEngine("BAAI/bge-m3", device="cuda", dtype="float16", local_files_only=False) as eng:
-    dense = eng.encode(["你好世界"], query=True)                            # 默认 list[list[float]]，也支持 return_tensors="np"|"pt"
+    dense = eng.encode(["你好世界"], query=True)
     hybrid = eng.encode_hybrid(["你好"], sparse=True, colbert=True, return_tensors="np")
 
 with CrossEncoderReranker("BAAI/bge-reranker-v2-m3", device="cuda", local_files_only=False) as rr:
     ranked = rr.rank("什么是 vjet", ["vjet 是向量引擎", "红烧肉做法"], top_k=1)
-    # [{"index": 0, "score": ...}]，按分数从高到低排序
 ```
 
-### 3. CLI 与兼容 OpenAI 的 HTTP 服务
-
-命令行默认 `--device cuda` 且允许联网下载（加 `--local-files-only` 可关闭联网）：
+### CLI 与 HTTP 服务
 
 ```bash
-# 命令行编码或重排
 vjet encode --model ./bge-m3 --text "你好" --device cpu --local-files-only
-vjet rerank --model ./bge-reranker-v2-m3 --query "什么是 vjet" \
-  --doc "vjet 是向量引擎" --doc "红烧肉做法" --top-k 1 --device cpu --local-files-only
-
-# 启动兼容 OpenAI / TEI / Cohere 的 HTTP 服务（纯标准库 + 可选 orjson）
 vjet serve --model ./bge-m3 --rerank-model ./bge-reranker-v2-m3 --port 8000 --api-key "sk-my-secret"
 ```
 
-用内置的零依赖客户端 `EmbeddingClient` 调用（也可以直接用官方 `openai` Python SDK，把 `base_url` 设为 `"http://127.0.0.1:8000/v1"`）：
+可直接用 OpenAI 官方 Python SDK（`base_url="http://127.0.0.1:8000/v1"`）或 VJet 内置的零依赖客户端 `EmbeddingClient` 调用：
 
 ```python
 from vjet import EmbeddingClient
@@ -114,35 +126,14 @@ with EmbeddingClient("http://127.0.0.1:8000", api_key="sk-my-secret") as client:
     top = client.rerank("什么是 vjet", ["vjet 是向量引擎", "红烧肉做法"], top_k=1, return_text=True)
 ```
 
-完整接口说明（`/v1/embeddings`、`/embed`、`/rerank`、`/v1/rerank`、`/health`、`/metrics`）见 [HTTP API 指南](https://li-xiu-qi.github.io/vjet/zh/http-api)。
+纯 CPU 无 PyTorch 的 ONNX 导出与运行步骤见 [快速上手](https://li-xiu-qi.github.io/vjet/zh/quickstart)；混合检索打分、Qwen3-Reranker 与图文多模态完整示例见 [进阶用法](https://li-xiu-qi.github.io/vjet/zh/guides)。
 
-### 4. 纯 CPU 无 PyTorch 运行（ONNX）
+## Agent Skills
 
-只需在装了 `.[export]` 的环境里导出一次，之后在只装 `.[onnx]` 的环境下就能脱离 PyTorch 运行：
-
-```python
-# 第一步（在 .[export] 环境执行一次）
-from vjet import export_onnx_model
-export_onnx_model("./bge-m3", "./bge-m3-onnx")
-```
-
-```python
-# 第二步（在仅装 .[onnx] 的环境运行，无需 PyTorch）
-from vjet import OnnxEmbeddingEngine
-with OnnxEmbeddingEngine("./bge-m3-onnx", device="cpu") as eng:
-    vecs = eng.encode(["你好"], return_tensors="np")
-```
-
-`vjet encode` 和 `vjet serve` 也会自动识别纯 ONNX 目录（支持 `--backend auto|torch|onnx`）。
-
-## 配合 AI 编码助手使用
-
-VJet 自带给编码助手用的 Skill 文件：[skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md)，让助手自动选对安装 extra、入口类、返回结构和 `rerank` 参数名。
-
-把它复制到你自己项目的 `.claude/skills/vjet/SKILL.md`（或直接把路径交给助手）即可。在 VJet 仓内开发的贡献者，还可以用 `.claude/skills/` 下的 5 个工程与性能优化 Skill（索引见 [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)）。
+VJet 内置给 AI 编码助手使用的 Skill：[skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md)。把它复制到你的项目 `.claude/skills/vjet/SKILL.md`，助手即可自动选对安装 extra、入口类与接口参数。仓内贡献者另有 `.claude/skills/` 下的 5 个工程与优化 Skill（索引见 [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)）。
 
 ## 文档与社区
 
-- **在线文档站**：[li-xiu-qi.github.io/vjet/zh/](https://li-xiu-qi.github.io/vjet/zh/)（[快速上手](https://li-xiu-qi.github.io/vjet/zh/quickstart) · [模型矩阵](https://li-xiu-qi.github.io/vjet/zh/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/zh/http-api) · [架构设计](https://li-xiu-qi.github.io/vjet/zh/architecture) · [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)）
+- **在线文档站**：[li-xiu-qi.github.io/vjet/zh/](https://li-xiu-qi.github.io/vjet/zh/)（[快速上手](https://li-xiu-qi.github.io/vjet/zh/quickstart) · [进阶用法](https://li-xiu-qi.github.io/vjet/zh/guides) · [模型矩阵](https://li-xiu-qi.github.io/vjet/zh/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/zh/http-api) · [部署与调优](https://li-xiu-qi.github.io/vjet/zh/deployment) · [参数速查](https://li-xiu-qi.github.io/vjet/zh/reference) · [架构设计](https://li-xiu-qi.github.io/vjet/zh/architecture) · [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)）
 - **基准脚本**：[benchmarks/README.md](https://github.com/li-xiu-qi/vjet/blob/main/benchmarks/README.md) · **English**：[README.md](https://github.com/li-xiu-qi/vjet/blob/main/README.md)
 - **贡献指南**：[CONTRIBUTING.md](https://github.com/li-xiu-qi/vjet/blob/main/CONTRIBUTING.md) · **许可证**：Apache-2.0（[LICENSE](https://github.com/li-xiu-qi/vjet/blob/main/LICENSE)）

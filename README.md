@@ -2,9 +2,9 @@
   <img src="https://raw.githubusercontent.com/li-xiu-qi/vjet/main/docs/public/logo.svg" alt="VJet Logo" width="320" />
 </p>
 
-<p align="center">
-  <strong>Light as a library. Fast as vLLM. Built only for vectors.</strong>
-</p>
+<h3 align="center">
+  The high-performance inference engine for embeddings and reranking.
+</h3>
 
 <p align="center">
   <strong>English</strong> · <a href="https://github.com/li-xiu-qi/vjet/blob/main/README.zh-CN.md">简体中文</a>
@@ -20,15 +20,26 @@
 <p align="center">
   <a href="https://li-xiu-qi.github.io/vjet/quickstart">Quickstart</a> &nbsp;·&nbsp;
   <a href="https://li-xiu-qi.github.io/vjet/">Docs</a> &nbsp;·&nbsp;
+  <a href="https://li-xiu-qi.github.io/vjet/models">Models</a> &nbsp;·&nbsp;
   <a href="https://li-xiu-qi.github.io/vjet/benchmarks">Benchmarks</a> &nbsp;·&nbsp;
   <a href="https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md">Agent Skill</a>
 </p>
 
-General LLM engines like vLLM and SGLang are built for text generation: serving embeddings means 45s+ cold starts and 10+ GB of VRAM. Hugging Face and Sentence-Transformers are easy to import, but slow on variable-length batches.
+**VJet** is a dedicated Python inference engine for embeddings, rerankers, and multimodal encoders. Import it directly as a library or run it as an API server, with fast startup, high throughput, and a small memory footprint across GPUs and CPUs.
 
-**VJet** is a lightweight Python inference engine built strictly for embeddings and reranking. Import it like a library, run at engine speed with a fraction of the VRAM, or serve OpenAI / TEI / Cohere-compatible HTTP endpoints with zero heavy runtime.
+**Fast by design**
+- **Padding-free packed execution**: CUDA `varlen_attn` + fused Triton kernels (RMSNorm, rotary, SwiGLU) eliminate padding waste on variable-length batches.
+- **One-pass multi-vector heads**: compute dense vectors, sparse lexical weights, and ColBERT token multi-vectors in a single backbone forward pass via `encode_hybrid`.
+- **Zero-PyTorch CPU / edge runtime**: `OnnxEmbeddingEngine` and `OnnxReranker` run on `onnxruntime` + Rust `tokenizers` with no `torch` or `transformers` installed.
+- **Low-overhead HTTP serving**: pure-stdlib HTTP/1.1 keep-alive server with optional `orjson` direct NumPy serialization.
 
-## Benchmarks at a glance
+**Drop-in compatibility**
+- **OpenAI, TEI & Cohere/Jina APIs**: `/v1/embeddings`, `/embed`, `/rerank`, `/v1/rerank`, `/health`, `/metrics` out of the box.
+- **RAG & vector DB ready**: pairs cleanly as the embedding and reranking compute layer for Milvus, Qdrant, LangChain, and LlamaIndex via standard OpenAI/TEI/Cohere clients.
+- **Sentence-Transformers wrapper**: drop-in `SentenceEncoder` (`encode`, `similarity`).
+- **Extensible without forking**: register custom Hugging Face architectures via `register_profile_builder` and `register_packed_adapter`.
+
+## Benchmarks & comparison
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/li-xiu-qi/vjet/main/docs/public/benchmark-overview.svg" alt="VJet throughput, cold start and VRAM comparison" width="100%" />
@@ -42,69 +53,70 @@ General LLM engines like vLLM and SGLang are built for text generation: serving 
 | PyTorch VRAM (`Qwen3-0.6B`, 3080) | **1.5 GB** (5.2 GB total) | 15.1 GB | - | 10.1 GB (15.3 GB total) |
 | Parity vs HF (`min_cos_vs_hf`) | **0.99996 - 0.99999** | 0.99995 - 0.99999 | 0.99987 - 0.99999 | Reference |
 
-On CPU, VJet's zero-PyTorch ONNX FP32 backend beats **FastEmbed 0.10 by +8.4%** at cosine `1.0`. Full tables, ROCm numbers, and raw JSON logs: [docs/benchmarks.md](https://li-xiu-qi.github.io/vjet/benchmarks).
+On CPU, VJet ONNX FP32 beats **FastEmbed 0.10 by +8.4%** at cosine `1.0`. Full tables, ROCm data, and raw JSON logs: [Benchmarks](https://li-xiu-qi.github.io/vjet/benchmarks).
 
-## What's inside
+| Dimension | **VJet** | vLLM / SGLang | HF TEI | FastEmbed | Sentence-Transformers |
+|---|---|---|---|---|---|
+| Python library + CLI + HTTP | **✅ All three** | ⚠️ Heavy runtime | ❌ HTTP only | ❌ Lib only | ❌ Lib only |
+| Dense embeddings | **✅** | ✅ | ✅ | ✅ | ✅ |
+| One-pass Dense + Sparse + ColBERT | **✅** | ❌ | ❌ (SPLADE only) | ❌ (separate) | ❌ |
+| Reranking (Classifier + CausalLM) | **✅ Both** | ✅ | ⚠️ Classifier | ⚠️ ONNX only | ✅ |
+| Multimodal embeddings | **✅ (`jina-v4`)** | ⚠️ Select VLMs | ❌ | ✅ (CLIP) | ✅ (CLIP) |
+| CUDA packed `varlen_attn` + Triton | **✅** | ✅ | ✅ (FlashAttn) | ❌ | ❌ (padded) |
+| Zero-PyTorch CPU (ONNX) | **✅** | ❌ | ✅ (Rust) | ✅ | ⚠️ Optional |
+| Cold start & VRAM (`Qwen3-0.6B`, 3080) | **7.6 s / 1.5 GB torch** | 45 - 50 s / 13 - 15 GB | Fast (Rust) | Fast (ONNX) | ~9 s / 3 - 10 GB |
 
-| Capability | Entry points | Highlights |
+## Supported models & hardware
+
+| Task | Architecture | Models |
 |---|---|---|
-| Dense, sparse & ColBERT | `EmbeddingEngine`, `SentenceEncoder` | Packed CUDA `varlen_attn` + fused Triton kernels, one-pass `encode_hybrid`, Sentence-Transformers drop-in wrapper |
-| Reranking | `CrossEncoderReranker` | Sequence-classification logits (`bge-reranker-v2-m3`, `0.0` diff vs HF) and CausalLM Yes/No (`Qwen3-Reranker`) |
-| Multimodal | `MultiModalEncoder` | `jina-embeddings-v4` text & image single/multi-vectors with inference-time task LoRA switching |
-| Zero-PyTorch CPU / edge | `OnnxEmbeddingEngine`, `OnnxReranker` | Runs on `onnxruntime` + Rust `tokenizers` without `torch` or `transformers` |
+| Dense + Sparse + ColBERT | XLM-RoBERTa | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) |
+| Dense (causal) | Qwen3 / Qwen2 | [Qwen/Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), [BAAI/bge-code-v1](https://huggingface.co/BAAI/bge-code-v1), [jinaai/jina-code-embeddings-0.5b](https://huggingface.co/jinaai/jina-code-embeddings-0.5b) |
+| Dense (encoder) | BERT / MPNet / ModernBERT / Nomic / GTE / Gemma | [BAAI/bge-base-zh-v1.5](https://huggingface.co/BAAI/bge-base-zh-v1.5), [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5), [Alibaba-NLP/gte-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-modernbert-base), [nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5), [google/embeddinggemma-300m](https://huggingface.co/google/embeddinggemma-300m), [jinaai/jina-embeddings-v3](https://huggingface.co/jinaai/jina-embeddings-v3), [jinaai/jina-embeddings-v5-text-small](https://huggingface.co/jinaai/jina-embeddings-v5-text-small) |
+| Reranking | Cross-encoder / CausalLM | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), ModernBERT rerankers, [Qwen/Qwen3-Reranker-0.6B](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) |
+| Multimodal (text + image) | Jina v4 | [jinaai/jina-embeddings-v4](https://huggingface.co/jinaai/jina-embeddings-v4) |
 
-VJet focuses strictly on vector and rerank inference: no vector database, ANN index, training, or text generation. Full model matrix: [docs/models.md](https://li-xiu-qi.github.io/vjet/models).
+| Platform | Backend | Acceleration |
+|---|---|---|
+| **NVIDIA CUDA** (x86_64 & ARM64 / GB10) | PyTorch (`[torch,kernels]`) | Packed `varlen_attn` + fused Triton kernels (`qwen3`, `qwen2`, CLS `xlm-roberta`); length-sorted padded on other families |
+| **AMD ROCm** (RDNA 3.5 / 8060S) | PyTorch (`[torch]`) | Length-sorted padded + AOTriton (`TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`) |
+| **CPU / Edge / DirectML** (x86_64 & ARM64) | ONNX Runtime (`[onnx]`) | Zero-PyTorch `onnxruntime` + Rust `tokenizers` (FP32 / INT8) |
+| **CPU** (any OS) | PyTorch (`[torch]`, `device="cpu"`) | Length-sorted padded |
+
+Full matrix and custom model registration: [Model Coverage](https://li-xiu-qi.github.io/vjet/models) · [Deployment & Tuning](https://li-xiu-qi.github.io/vjet/deployment).
 
 ## Quickstart
 
-### 1. Install
+### Install
 
-Requires Python 3.10+. VJet is not on PyPI yet; install from source (install your matching CUDA/ROCm PyTorch wheel first if using GPU):
+Requires Python 3.10+. Install from source (install your matching CUDA/ROCm PyTorch wheel first if using GPU):
 
 ```bash
-git clone https://github.com/li-xiu-qi/vjet.git
-cd vjet
-
-# PyTorch text engine (embeddings + reranking)
-pip install -e ".[torch]"
-
-# Recommended: fused Triton kernels + HTTP orjson + zero-PyTorch ONNX support
-pip install -e ".[torch,kernels,http,onnx]"
+git clone https://github.com/li-xiu-qi/vjet.git && cd vjet
+pip install -e ".[torch,kernels,http,onnx]"   # or ".[torch]" / ".[onnx]"
 ```
 
-Base `import vjet` is lazy and requires zero third-party packages. Optional extras: `torch`, `kernels`, `multimodal`, `http`, `onnx`, `export`.
-
-### 2. Python
-
-All engines support `with` context management (`close()` runs on exit). Pass `device="cpu"` on CPU-only machines; Python engines default to `local_files_only=True`, so pass `local_files_only=False` to download from Hugging Face Hub:
+### Python
 
 ```python
 from vjet import CrossEncoderReranker, EmbeddingEngine
 
 with EmbeddingEngine("BAAI/bge-m3", device="cuda", dtype="float16", local_files_only=False) as eng:
-    dense = eng.encode(["hello world"], query=True)                         # list[list[float]] (or return_tensors="np"|"pt")
+    dense = eng.encode(["hello world"], query=True)
     hybrid = eng.encode_hybrid(["hello"], sparse=True, colbert=True, return_tensors="np")
 
 with CrossEncoderReranker("BAAI/bge-reranker-v2-m3", device="cuda", local_files_only=False) as rr:
     ranked = rr.rank("what is vjet", ["vjet is a vector engine", "pasta recipe"], top_k=1)
-    # [{"index": 0, "score": ...}] sorted by score descending
 ```
 
-### 3. CLI & OpenAI-compatible HTTP server
-
-CLI commands default to `--device cuda` and allow Hub downloads unless `--local-files-only` is passed:
+### CLI & HTTP server
 
 ```bash
-# Encode or rerank from the command line
 vjet encode --model ./bge-m3 --text "hello" --device cpu --local-files-only
-vjet rerank --model ./bge-reranker-v2-m3 --query "what is vjet" \
-  --doc "vjet is a vector engine" --doc "pasta recipe" --top-k 1 --device cpu --local-files-only
-
-# Start OpenAI / TEI / Cohere-compatible HTTP server (pure stdlib + optional orjson)
 vjet serve --model ./bge-m3 --rerank-model ./bge-reranker-v2-m3 --port 8000 --api-key "sk-my-secret"
 ```
 
-Call it with the bundled zero-dependency `EmbeddingClient` (or the official `openai` Python SDK with `base_url="http://127.0.0.1:8000/v1"`):
+Call with the official OpenAI Python SDK (`base_url="http://127.0.0.1:8000/v1"`) or VJet's zero-dependency `EmbeddingClient`:
 
 ```python
 from vjet import EmbeddingClient
@@ -114,35 +126,14 @@ with EmbeddingClient("http://127.0.0.1:8000", api_key="sk-my-secret") as client:
     top = client.rerank("what is vjet", ["vjet is a vector engine", "pasta recipe"], top_k=1, return_text=True)
 ```
 
-Full endpoints (`/v1/embeddings`, `/embed`, `/rerank`, `/v1/rerank`, `/health`, `/metrics`) in [docs/http-api.md](https://li-xiu-qi.github.io/vjet/http-api).
+See [Quickstart](https://li-xiu-qi.github.io/vjet/quickstart) for pure CPU ONNX export/inference and [Task Guides](https://li-xiu-qi.github.io/vjet/guides) for hybrid scoring, Qwen3-Reranker, and multimodal encoding.
 
-### 4. Zero-PyTorch CPU (ONNX)
+## Agent Skills
 
-Export once in an environment with `.[export]`, then run anywhere with only `.[onnx]` (no `torch` or `transformers` needed):
-
-```python
-# Step 1 (once, in a .[export] environment)
-from vjet import export_onnx_model
-export_onnx_model("./bge-m3", "./bge-m3-onnx")
-```
-
-```python
-# Step 2 (in a .[onnx]-only environment, no PyTorch)
-from vjet import OnnxEmbeddingEngine
-with OnnxEmbeddingEngine("./bge-m3-onnx", device="cpu") as eng:
-    vecs = eng.encode(["hello"], return_tensors="np")
-```
-
-`vjet encode` and `vjet serve` also auto-detect pure ONNX directories (`--backend auto|torch|onnx`).
-
-## Use with your AI coding agent
-
-VJet ships an agent skill at [skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md) so coding assistants pick the right install extras, entry points, return shapes, and `rerank` parameter names automatically.
-
-Copy it into your project's `.claude/skills/vjet/SKILL.md` (or hand the file path to your assistant). Contributors working inside VJet also have five engineering and optimization skills under `.claude/skills/`, indexed in [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md).
+VJet includes a ready-to-use skill for AI coding assistants at [skills/vjet/SKILL.md](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md). Copy it to `.claude/skills/vjet/SKILL.md` in your project so assistants use the right extras, entry points, and API schemas automatically. Contributors working inside VJet have five engineering skills under `.claude/skills/` (indexed in [AGENTS.md](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)).
 
 ## Documentation & community
 
-- **Docs site**: [li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) ([Quickstart](https://li-xiu-qi.github.io/vjet/quickstart) · [Models](https://li-xiu-qi.github.io/vjet/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/http-api) · [Architecture](https://li-xiu-qi.github.io/vjet/architecture) · [Benchmarks](https://li-xiu-qi.github.io/vjet/benchmarks))
+- **Docs**: [li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) ([Quickstart](https://li-xiu-qi.github.io/vjet/quickstart) · [Guides](https://li-xiu-qi.github.io/vjet/guides) · [Models](https://li-xiu-qi.github.io/vjet/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/http-api) · [Deployment](https://li-xiu-qi.github.io/vjet/deployment) · [Reference](https://li-xiu-qi.github.io/vjet/reference) · [Architecture](https://li-xiu-qi.github.io/vjet/architecture) · [Benchmarks](https://li-xiu-qi.github.io/vjet/benchmarks))
 - **Benchmark scripts**: [benchmarks/README.md](https://github.com/li-xiu-qi/vjet/blob/main/benchmarks/README.md) · **简体中文**: [README.zh-CN.md](https://github.com/li-xiu-qi/vjet/blob/main/README.zh-CN.md)
 - **Contributing**: [CONTRIBUTING.md](https://github.com/li-xiu-qi/vjet/blob/main/CONTRIBUTING.md) · **License**: Apache-2.0 ([LICENSE](https://github.com/li-xiu-qi/vjet/blob/main/LICENSE))

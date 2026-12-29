@@ -9,7 +9,7 @@ All numbers below are measured on real hardware, strictly serially (one backend 
 1. **One backend at a time** on a single GPU: concurrent servers contend for compute, memory bandwidth and activation memory.
 2. **Separate processes per backend** to avoid `transformers` version conflicts.
 3. **Report precision, `max_length`, batch/token budget and `min_cos_vs_hf`** together with `texts/s`.
-4. **Label in-process vs HTTP throughput**: HTTP numbers include JSON parse/serialize and HTTP framing. Optional `orjson` (`pip install "vjet[http]"`) with `return_tensors="np"` removes Python float-list overhead from the response path.
+4. **Label in-process vs HTTP throughput**: HTTP numbers include JSON parse/serialize and HTTP framing. Optional `orjson` (`pip install -e ".[http]"`) with `return_tensors="np"` removes Python float-list overhead from the response path.
 
 ## Hardware & raw data
 

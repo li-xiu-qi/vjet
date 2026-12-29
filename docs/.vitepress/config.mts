@@ -13,28 +13,36 @@ export default defineConfig({
     root: {
       label: 'English',
       lang: 'en-US',
-      description: 'Light as a library. Fast as vLLM. Built only for vectors.',
+      description: 'The high-performance inference engine for embeddings and reranking.',
       themeConfig: {
         nav: [
-          { text: 'Guide', link: '/quickstart' },
-          { text: 'Models', link: '/models' },
-          { text: 'HTTP API', link: '/http-api' },
+          { text: 'Quickstart', link: '/quickstart' },
+          { text: 'Guides', link: '/guides' },
+          { text: 'Reference', link: '/reference' },
           { text: 'Benchmarks', link: '/benchmarks' },
           { text: 'GitHub', link: 'https://github.com/li-xiu-qi/vjet' },
         ],
         sidebar: [
           {
-            text: 'Guide',
+            text: 'Getting Started',
             items: [
               { text: 'Overview', link: '/' },
               { text: 'Quickstart & CLI', link: '/quickstart' },
               { text: 'Model Coverage', link: '/models' },
-              { text: 'HTTP API', link: '/http-api' },
             ],
           },
           {
-            text: 'Internals & Evidence',
+            text: 'Guides & Operations',
             items: [
+              { text: 'Task Guides', link: '/guides' },
+              { text: 'HTTP API', link: '/http-api' },
+              { text: 'Deployment & Tuning', link: '/deployment' },
+            ],
+          },
+          {
+            text: 'Reference & Internals',
+            items: [
+              { text: 'API & CLI Reference', link: '/reference' },
               { text: 'Architecture', link: '/architecture' },
               { text: 'Benchmarks', link: '/benchmarks' },
             ],
@@ -50,28 +58,36 @@ export default defineConfig({
       label: '简体中文',
       lang: 'zh-CN',
       link: '/zh/',
-      description: '像普通 Python 库一样轻，跑出推理引擎的速度。',
+      description: '专为向量嵌入与重排序打造的高性能推理引擎。',
       themeConfig: {
         nav: [
-          { text: '指南', link: '/zh/quickstart' },
-          { text: '模型', link: '/zh/models' },
-          { text: 'HTTP API', link: '/zh/http-api' },
+          { text: '快速上手', link: '/zh/quickstart' },
+          { text: '进阶用法', link: '/zh/guides' },
+          { text: '参数速查', link: '/zh/reference' },
           { text: '基准测试', link: '/zh/benchmarks' },
           { text: 'GitHub', link: 'https://github.com/li-xiu-qi/vjet' },
         ],
         sidebar: [
           {
-            text: '使用指南',
+            text: '快速入门',
             items: [
               { text: '概览', link: '/zh/' },
               { text: '快速上手与 CLI', link: '/zh/quickstart' },
               { text: '模型支持矩阵', link: '/zh/models' },
-              { text: 'HTTP API', link: '/zh/http-api' },
             ],
           },
           {
-            text: '架构与基准',
+            text: '进阶与部署',
             items: [
+              { text: '进阶用法', link: '/zh/guides' },
+              { text: 'HTTP API', link: '/zh/http-api' },
+              { text: '部署、调优与排障', link: '/zh/deployment' },
+            ],
+          },
+          {
+            text: '参考与原理',
+            items: [
+              { text: 'API 与 CLI 参数速查', link: '/zh/reference' },
               { text: '架构设计', link: '/zh/architecture' },
               { text: '基准实测', link: '/zh/benchmarks' },
             ],

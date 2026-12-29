@@ -3,8 +3,8 @@ layout: home
 title: VJet
 hero:
   name: VJet
-  text: Multi-paradigm vector inference
-  tagline: Light as a library. Fast as vLLM. Built only for vectors.
+  text: Embeddings & reranking inference
+  tagline: The high-performance inference engine for embeddings and reranking.
   image:
     src: /logo.svg
     alt: VJet Logo

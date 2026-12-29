@@ -2,21 +2,7 @@
 
 VJet 按四层划分，让模型配置、打包算子、向量后处理与 HTTP 服务可以各自演进。下面的名字严格对应 `src/vjet/` 里的真实模块与符号：第 3 层没有额外的抽象 Head 基类，而是由编排层直接调用的函数和独立封装类。
 
-```text
-Layer 4: 对外接口与服务层
-  EmbeddingEngine (engine.py) · CrossEncoderReranker (rerank.py) · MultiModalEncoder (multimodal.py)
-  SentenceEncoder (st_compat.py) · cli.py (vjet serve / encode) · server.py (HTTP 路由)
-Layer 3: 池化、向量后处理与重排封装
-  pooling.py (cls/mean/last_token 池化及其 packed 版本) · sparse.py (aggregate_sparse, sparse_dot)
-  colbert.py (线性头加载、encode_colbert_tokens、maxsim) · rerank.py · multimodal.py
-Layer 2: 执行后端与算子分发
-  backends.py (PackedAdapter 注册表、resolve_packed_adapter、call_adapter_forward)
-  varlen.py (内置 qwen3 / qwen2 / xlmr packed 前向、budget_packs)
-  kernels/qwen3.py (Triton RMSNorm / rotary / SwiGLU) · onnx_backend.py (ONNX Runtime 引擎)
-Layer 1: 模型配置与批处理工具
-  profiles.py (ModelProfile dataclass、register_profile_builder、load_local_profile、
-               1_Pooling 通用回退) · batching.py (长度排序与 token 预算切分)
-```
+![VJet 四层架构图](/architecture-diagram-zh.jpg)
 
 ## Layer 1：模型配置注册表（`profiles.py`）
 

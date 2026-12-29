@@ -2,21 +2,7 @@
 
 VJet is organized into four layers so model metadata, packed kernels, task heads, and HTTP protocols can evolve independently. The names below match the actual modules and symbols in `src/vjet/` — there are no hidden "Head" classes in Layer 3; Layer 3 is a set of functions and standalone model wrappers called by the orchestration layer.
 
-```text
-Layer 4: Public facades & serving
-  EmbeddingEngine (engine.py) · CrossEncoderReranker (rerank.py) · MultiModalEncoder (multimodal.py)
-  SentenceEncoder (st_compat.py) · cli.py (vjet serve / encode) · server.py (HTTP routes)
-Layer 3: Pooling, task math & rerank wrappers
-  pooling.py (cls/mean/last_token pool + packed variants) · sparse.py (aggregate_sparse, sparse_dot)
-  colbert.py (linear head loader, encode_colbert_tokens, maxsim) · rerank.py · multimodal.py
-Layer 2: Execution backends & kernels
-  backends.py (PackedAdapter registry, resolve_packed_adapter, call_adapter_forward)
-  varlen.py (built-in qwen3 / qwen2 / xlmr packed forwards, budget_packs)
-  kernels/qwen3.py (Triton RMSNorm / rotary / SwiGLU) · onnx_backend.py (ONNX Runtime engines)
-Layer 1: Declarative model profiles
-  profiles.py (ModelProfile dataclass, register_profile_builder, load_local_profile,
-               1_Pooling generic fallback) · batching.py (length/budget helpers)
-```
+![VJet four-layer architecture](/architecture-diagram.jpg)
 
 ## Layer 1 — Model protocol registry (`profiles.py`)
 
@@ -38,7 +24,7 @@ Layer 1: Declarative model profiles
 - **Declarative dispatch**: `resolve_packed_adapter(profile)` iterates `_PACKED_ADAPTERS.values()` calling `adapter.matches(profile)`. There is **no hardcoded family `if` chain** — calling `register_packed_adapter(name, adapter)` (from `vjet` top-level exports too) makes a new architecture eligible for packed execution immediately.
 - **Packed execution**: `EmbeddingEngine._encode_packed_core` groups tokenized ids once per request under `(max_tokens, batch_size)` and calls the adapter's `forward_pack` directly per group (no nested re-batching, no `list` round-trip for tensors). Kernel patching is wrapped in `try/finally` under `self._infer_lock` so concurrent requests never overlap a monkeypatch scope.
 - **Hardware fallback**: `_supports_packed()` checks CUDA device, `has_varlen_attn()`, and `resolve_packed_adapter(profile)`. ROCm (without `varlen`), CPU, or unsupported profiles use the length-sorted padded path automatically.
-- **ONNX Runtime backend (`onnx_backend.py`)**: `OnnxEmbeddingEngine` and `OnnxReranker` load `tokenizer.json` directly via Rust `tokenizers.Tokenizer` (no `torch` or `transformers` import needed when `tokenizer.json` exists and `tokenizers` is installed; falls back to `transformers.AutoTokenizer` otherwise). Session options disable `enable_mem_pattern`, default `intra_op_num_threads` to physical cores, and use `max_batch_tokens` budget slicing. `export_onnx_model` is a separate utility requiring `torch` + `transformers` + `onnx` (`pip install "vjet[export]"`).
+- **ONNX Runtime backend (`onnx_backend.py`)**: `OnnxEmbeddingEngine` and `OnnxReranker` load `tokenizer.json` directly via Rust `tokenizers.Tokenizer` (no `torch` or `transformers` import needed when `tokenizer.json` exists and `tokenizers` is installed; falls back to `transformers.AutoTokenizer` otherwise). Session options disable `enable_mem_pattern`, default `intra_op_num_threads` to physical cores, and use `max_batch_tokens` budget slicing. `export_onnx_model` is a separate utility requiring `torch` + `transformers` + `onnx` (`pip install -e ".[export]"`).
 
 ## Layer 3 — Task math (`pooling.py`, `sparse.py`, `colbert.py`, `rerank.py`, `multimodal.py`)
 

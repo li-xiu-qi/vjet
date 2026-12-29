@@ -1,0 +1,193 @@
+# API 与 CLI 参数速查
+
+对应 VJet `0.1.0` 的真实公开签名、命令行参数与环境变量。所有主力类均从顶层 `vjet` 懒加载导出。
+
+## 1. Python API
+
+### `EmbeddingEngine`
+
+```python
+from vjet import EmbeddingEngine
+
+EmbeddingEngine(
+    model: str,
+    *,
+    device: str = "cuda",
+    dtype: str | None = None,
+    max_length: int | None = None,
+    local_files_only: bool = True,
+    sparse_weight_path: str | None = None,
+    colbert_weight_path: str | None = None,
+    use_fused_norm: bool = False,
+    max_batch_size: int = 32,
+    trust_remote_code: bool | None = None,
+)
+```
+
+常用方法：
+- `encode(texts, *, query=False, prompt=None, batch_size=None, normalize=None, output_dimension=None, use_packed=True, max_tokens=8192, return_tensors=None)` -> `list[list[float]]`、`np.ndarray`（`"np"`）或 `torch.Tensor`（`"pt"`）。
+- `encode_sparse(texts, *, query=False, batch_size=None)` -> `list[dict[int, float]]`。
+- `encode_colbert(texts, *, query=False, prompt=None, batch_size=None, normalize=True, output_dimension=None, use_packed=True, max_tokens=8192, return_tensors=None)` -> `list[Any]`。
+- `encode_hybrid(texts, *, query=False, prompt=None, batch_size=None, max_tokens=8192, normalize=None, output_dimension=None, dense=True, sparse=False, colbert=False, use_packed=True, use_fused_norm=True, use_fused_rotary=True, use_fused_swiglu=True, sort_packs=False, return_tensors=None)` -> `HybridOutput`（`{"dense", "sparse", "colbert"}`）。
+- `count_tokens(texts)` -> `int`。
+- `close()` -> 释放显存缓存并恢复被替换的算子。
+
+### `CrossEncoderReranker`
+
+```python
+from vjet import CrossEncoderReranker
+
+CrossEncoderReranker(
+    model: str,
+    *,
+    device: str = "cuda",
+    dtype: str | torch.dtype | None = None,
+    max_length: int = 512,
+    local_files_only: bool = True,
+    trust_remote_code: bool | None = None,
+)
+```
+
+常用方法：
+- `score(query, documents, *, batch_size=16, sort_by_length=True, instruction=...)` -> `list[float]`（序列分类模型返回原始 logit，CausalLM Yes/No 模型返回 `[0, 1]` 区间内的 `P(yes)` 概率）。
+- `rank(query, documents, *, top_k=None, batch_size=16, instruction=...)` -> `list[{"index": int, "score": float}]`，按 `(-score, index)` 排序。
+- `close()`。
+
+### `MultiModalEncoder`
+
+```python
+from vjet import MultiModalEncoder
+
+MultiModalEncoder(
+    model_path: str = "jinaai/jina-embeddings-v4",
+    device: str = "cuda",
+    dtype: str = "bfloat16",
+    task: str = "retrieval",
+    max_length: int = 8192,
+    peft_path: str | None = None,
+    local_files_only: bool = False,
+)
+```
+
+常用方法：
+- `encode_text(texts, *, task=None, normalize=True, truncate_dim=None, batch_size=8, multi_vector=False)`。
+- `encode_images(images, *, task=None, normalize=True, truncate_dim=None, batch_size=8, multi_vector=False)`。
+- `close()`。
+
+### `OnnxEmbeddingEngine`、`OnnxReranker` 与 `export_onnx_model`
+
+```python
+from vjet import OnnxEmbeddingEngine, OnnxReranker, export_onnx_model
+
+OnnxEmbeddingEngine(
+    model: str,
+    *,
+    onnx_path: str | None = None,
+    device: str = "auto",
+    max_length: int | None = None,
+    max_batch_size: int = 32,
+    intra_op_num_threads: int | None = None,
+    local_files_only: bool = True,
+)
+
+OnnxReranker(
+    model: str,
+    *,
+    onnx_path: str | None = None,
+    device: str = "auto",
+    max_length: int = 512,
+    intra_op_num_threads: int | None = None,
+    local_files_only: bool = True,
+)
+
+export_onnx_model(
+    model_dir: str,
+    output_dir: str,
+    *,
+    task: str = "feature-extraction",
+    opset: int = 17,
+    quantize_int8: bool = False,
+    local_files_only: bool = True,
+) -> dict[str, str]
+```
+
+- `OnnxEmbeddingEngine.encode(texts, *, query=False, prompt=None, batch_size=None, max_batch_tokens=4096, normalize=None, output_dimension=None, sort_by_length=True, return_tensors=None)`。
+- `OnnxReranker.score(query, documents, *, batch_size=16, sort_by_length=True)` 与 `rank(query, documents, *, top_k=None, batch_size=16)`。
+
+### `SentenceEncoder` 与 `EmbeddingClient`
+
+- `SentenceEncoder(model, device="cuda", max_length=None, local_files_only=True, **engine_kwargs)`：
+  - `encode(sentences, prompt=None, batch_size=None, normalize_embeddings=False, truncate_dim=None, convert_to_numpy=True)`
+  - `similarity(a, b)` -> `np.ndarray`
+- `EmbeddingClient(base_url, *, timeout=60.0, default_model="default", api_key=None)`：
+  - `encode(texts, *, query=False, normalize=None, output_dimension=None, model=None, openai=False)`
+  - `encode_sparse(texts, *, query=False)` / `encode_colbert(texts, *, query=False)`
+  - `rerank(query, documents, *, top_k=None, return_text=False)`
+  - `health()` / `models()` / `close()`
+
+### 打分与扩展注册函数
+
+- `vjet.sparse.sparse_dot(query, doc) -> float` 与 `vjet.sparse.map_token_ids(sparse_weights, vocab)`。
+- `vjet.colbert.maxsim_score(query_vecs, doc_vecs) -> float` 与 `vjet.colbert.maxsim_scores(query_vecs_list, doc_vecs_list) -> list[list[float]]`。
+- `register_profile_builder(model_type, builder)`、`list_registered_model_types()`。
+- `register_packed_adapter(name, adapter)`、`resolve_packed_adapter(profile)`、`list_packed_adapters()`。
+
+## 2. CLI 参数表
+
+### `vjet serve`
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--model MODEL` | 必填 | 本地模型目录或 Hugging Face 仓库 ID |
+| `--host HOST` | `127.0.0.1` | 监听地址 |
+| `--port PORT` | `8000` | 监听端口 |
+| `--device DEVICE` | `cuda` | 运行设备（`cuda`、`cpu`、`auto` 等） |
+| `--backend {auto,torch,onnx}` | `auto` | 执行后端 |
+| `--rerank-model MODEL` | 无 | 可选重排模型，供 `/rerank` 和 `/v1/rerank` 使用 |
+| `--multimodal-model MODEL` | 无 | 可选多模态模型，供 `/embed` 图像输入使用 |
+| `--colbert` | 关闭 | 加载 ColBERT 投影头以输出 token 多向量 |
+| `--api-key KEY` | `VJET_API_KEY` | Bearer 鉴权密钥（除 `/health` 外全部生效） |
+| `--cors-origins ORIGINS` | 无 | 允许的 CORS 来源，逗号分隔（如 `*`） |
+| `--max-queue N` | `128` | 允许的最大并发推理 POST 请求数，超出返回 `429`（`0` 为不限） |
+| `--access-log` | 关闭 | 向 stderr 输出 JSON 格式访问日志 |
+| `--local-files-only` | 关闭 | 禁止访问 Hugging Face Hub |
+
+### `vjet encode`
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--model MODEL` | 必填 | 本地模型目录或 Hugging Face 仓库 ID |
+| `--text TEXT` | 可重复 | 待编码文本 |
+| `--file FILE` | 无 | UTF-8 文本文件，每行一条 |
+| `--query` | 关闭 | 拼接查询前缀 |
+| `--sparse` | 关闭 | 输出稀疏词权重（仅 PyTorch 后端） |
+| `--colbert` | 关闭 | 输出 ColBERT token 多向量（仅 PyTorch 后端） |
+| `--device DEVICE` | `cuda` | 运行设备 |
+| `--backend {auto,torch,onnx}` | `auto` | 执行后端 |
+| `--batch-size N` | `16` | 批大小 |
+| `-o`, `--output FILE` | 标准输出 | 将 JSON 结果写入文件 |
+| `--local-files-only` | 关闭 | 禁止访问 Hugging Face Hub |
+
+### `vjet rerank`
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--model MODEL` | 必填 | 本地重排模型目录或 Hugging Face 仓库 ID |
+| `--query QUERY` | 必填 | 查询文本 |
+| `--doc TEXT` | 可重复 | 候选文档文本 |
+| `--file FILE` | 无 | UTF-8 文档文件，每行一条 |
+| `--top-k N` | 全部 | 仅保留得分前 K 条 |
+| `--device DEVICE` | `cuda` | 运行设备 |
+| `--backend {auto,torch,onnx}` | `auto` | 执行后端 |
+| `--batch-size N` | `16` | 批大小 |
+| `-o`, `--output FILE` | 标准输出 | 将 JSON 结果写入文件 |
+| `--local-files-only` | 关闭 | 禁止访问 Hugging Face Hub |
+
+## 3. 环境变量
+
+| 变量名 | 使用方 | 作用 |
+|---|---|---|
+| `VJET_API_KEY` | `vjet serve`, `EmbeddingClient` | 未传 `--api-key` / `api_key=` 时的默认 Bearer 密钥 |
+| `HF_ENDPOINT` | Hugging Face Hub 客户端 | 自定义镜像地址（如 `https://hf-mirror.com`） |
+| `HF_HUB_OFFLINE` | Hugging Face Hub 客户端 | 设为 `1` 全局强制离线模式 |
+| `TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL` | PyTorch ROCm | 在 AMD RDNA 3.5 上设为 `1` 开启 AOTriton 高效注意力 |

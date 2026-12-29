@@ -3,8 +3,8 @@ layout: home
 title: VJet
 hero:
   name: VJet
-  text: 轻量级向量推理引擎
-  tagline: 像普通 Python 库一样轻，跑出推理引擎的速度。
+  text: 向量与重排推理引擎
+  tagline: 专为向量嵌入与重排序打造的高性能推理引擎。
   image:
     src: /logo.svg
     alt: VJet Logo

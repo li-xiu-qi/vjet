@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vjet"
 version = "0.1.0"
-description = "Light as a library. Fast as vLLM. Built only for vectors — dense, sparse, ColBERT, reranking, and multimodal embeddings."
+description = "The high-performance inference engine for embeddings and reranking."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+authors = [{ name = "li-xiu-qi" }]
 requires-python = ">=3.10"
 keywords = [
     "embeddings",
