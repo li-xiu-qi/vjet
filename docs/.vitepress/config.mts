@@ -6,6 +6,9 @@ export default defineConfig({
   base,
   title: 'VJet',
   cleanUrls: true,
+  markdown: {
+    math: true,
+  },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}logo.svg` }],
   ],
