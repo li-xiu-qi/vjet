@@ -2,7 +2,7 @@ name: Publish to PyPI
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
     inputs:
       target:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
