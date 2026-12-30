@@ -11,6 +11,8 @@ import torch
 from PIL import Image
 from transformers import AutoModel
 
+from vjet.interfaces import Capabilities, resolve_multimodal_adapter, resolve_output_dimension
+
 _DTYPES = {
     "bfloat16": torch.bfloat16,
     "float16": torch.float16,
@@ -51,9 +53,27 @@ class MultiModalEncoder:
             raise ValueError(f"Unsupported task {task!r}; expected one of {list(task_names)}")
 
         self.model: Any = model
+        self.model_path = model_path
+        self.adapter = resolve_multimodal_adapter(model_path)
         self.task = task
         self.max_length = max_length
         self.device = device
+        self._supported_tasks: tuple[str, ...] = (
+            tuple(str(t) for t in task_names) if isinstance(task_names, (list, tuple)) else ()
+        )
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Return declared runtime capabilities for this multimodal encoder."""
+        adapter = self.adapter
+        return Capabilities(
+            dense=True,
+            multimodal=True,
+            multi_vector=(adapter.supports_multi_vector if adapter else True),
+            matryoshka=(adapter.supports_matryoshka if adapter else True),
+            task_lora=bool(self._supported_tasks) or (adapter.supports_task_lora if adapter else False),
+            supported_tasks=self._supported_tasks,
+        )
 
     @torch.no_grad()
     def encode_text(
@@ -62,13 +82,15 @@ class MultiModalEncoder:
         *,
         task: str | None = None,
         normalize: bool = True,
+        output_dimension: int | None = None,
         truncate_dim: int | None = None,
         batch_size: int = 8,
         multi_vector: bool = False,
     ) -> list[list[float]] | list[list[list[float]]]:
         """Encode a single string or a list of strings into embeddings."""
         model = self._require_model()
-        effective_task = self._validate_call(task, truncate_dim, batch_size)
+        eff_dim = resolve_output_dimension(output_dimension, truncate_dim)
+        effective_task = self._validate_call(task, eff_dim, batch_size)
         if isinstance(texts, str):
             items = [texts]
         elif isinstance(texts, list):
@@ -80,15 +102,26 @@ class MultiModalEncoder:
         if not items:
             return []
 
-        raw = model.encode_text(
-            items,
-            task=effective_task,
-            max_length=self.max_length,
-            batch_size=batch_size,
-            return_multivector=multi_vector,
-            return_numpy=True,
-            truncate_dim=truncate_dim,
-        )
+        if self.adapter and self.adapter.encode_text_fn is not None:
+            raw = self.adapter.encode_text_fn(
+                model,
+                items,
+                task=effective_task,
+                max_length=self.max_length,
+                batch_size=batch_size,
+                multi_vector=multi_vector,
+                output_dimension=eff_dim,
+            )
+        else:
+            raw = model.encode_text(
+                items,
+                task=effective_task,
+                max_length=self.max_length,
+                batch_size=batch_size,
+                return_multivector=multi_vector,
+                return_numpy=True,
+                truncate_dim=eff_dim,
+            )
         return self._format_output(raw, len(items), multi_vector, normalize)
 
     @torch.no_grad()
@@ -98,25 +131,37 @@ class MultiModalEncoder:
         *,
         task: str | None = None,
         normalize: bool = True,
+        output_dimension: int | None = None,
         truncate_dim: int | None = None,
         batch_size: int = 8,
         multi_vector: bool = False,
     ) -> list[list[float]] | list[list[list[float]]]:
         """Encode local paths, base64 strings/data URLs, or PIL.Image objects."""
         model = self._require_model()
-        effective_task = self._validate_call(task, truncate_dim, batch_size)
+        eff_dim = resolve_output_dimension(output_dimension, truncate_dim)
+        effective_task = self._validate_call(task, eff_dim, batch_size)
         if not isinstance(images, list) or not images:
             raise ValueError("images must be a non-empty list")
 
         pil_images = [self._load_image(item) for item in images]
-        raw = model.encode_image(
-            pil_images,
-            task=effective_task,
-            batch_size=batch_size,
-            return_multivector=multi_vector,
-            return_numpy=True,
-            truncate_dim=truncate_dim,
-        )
+        if self.adapter and self.adapter.encode_images_fn is not None:
+            raw = self.adapter.encode_images_fn(
+                model,
+                pil_images,
+                task=effective_task,
+                batch_size=batch_size,
+                multi_vector=multi_vector,
+                output_dimension=eff_dim,
+            )
+        else:
+            raw = model.encode_image(
+                pil_images,
+                task=effective_task,
+                batch_size=batch_size,
+                return_multivector=multi_vector,
+                return_numpy=True,
+                truncate_dim=eff_dim,
+            )
         return self._format_output(raw, len(pil_images), multi_vector, normalize)
 
     def __enter__(self) -> "MultiModalEncoder":

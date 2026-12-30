@@ -3,6 +3,14 @@
 __version__ = "0.1.0"
 
 __all__ = [
+    "Capabilities",
+    "BaseEmbedder",
+    "BaseReranker",
+    "BaseMultimodalEncoder",
+    "MultimodalAdapter",
+    "register_multimodal_adapter",
+    "resolve_multimodal_adapter",
+    "list_multimodal_adapters",
     "EmbeddingEngine",
     "HybridOutput",
     "CrossEncoderReranker",
@@ -23,6 +31,14 @@ __all__ = [
 ]
 
 _LAZY = {
+    "Capabilities": "vjet.interfaces",
+    "BaseEmbedder": "vjet.interfaces",
+    "BaseReranker": "vjet.interfaces",
+    "BaseMultimodalEncoder": "vjet.interfaces",
+    "MultimodalAdapter": "vjet.interfaces",
+    "register_multimodal_adapter": "vjet.interfaces",
+    "resolve_multimodal_adapter": "vjet.interfaces",
+    "list_multimodal_adapters": "vjet.interfaces",
     "EmbeddingEngine": "vjet.engine",
     "HybridOutput": "vjet.engine",
     "CrossEncoderReranker": "vjet.rerank",

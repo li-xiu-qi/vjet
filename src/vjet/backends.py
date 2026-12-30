@@ -137,7 +137,7 @@ def resolve_packed_adapter(profile: ModelProfile) -> PackedAdapter | None:
     return None
 
 
-_SIG_KWARGS_CACHE: dict[int, tuple[bool, bool]] = {}
+_SIG_KWARGS_CACHE: dict[int, tuple[bool, bool, bool]] = {}
 
 
 def call_adapter_forward(
@@ -148,6 +148,7 @@ def call_adapter_forward(
     *,
     max_tokens: int,
     use_fused_rotary: bool = True,
+    pool_only: bool = False,
 ) -> Any:
     """Invoke ``adapter.forward_pack`` honoring optional keyword support (cached per callable)."""
     import inspect
@@ -160,6 +161,7 @@ def call_adapter_forward(
         flags = (
             "use_fused_rotary" in params or has_varkw,
             "max_tokens" in params or has_varkw,
+            "pool_only" in params or has_varkw,
         )
         _SIG_KWARGS_CACHE[key] = flags
     kwargs: dict[str, Any] = {}
@@ -167,6 +169,8 @@ def call_adapter_forward(
         kwargs["use_fused_rotary"] = use_fused_rotary and adapter.supports_fused_rotary
     if flags[1]:
         kwargs["max_tokens"] = max_tokens
+    if flags[2]:
+        kwargs["pool_only"] = pool_only
     return adapter.forward_pack(model, tokenizer, pack, **kwargs)
 
 def resolve_onnx_providers(

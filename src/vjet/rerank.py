@@ -16,6 +16,8 @@ from transformers import (
     AutoTokenizer,
 )
 
+from vjet.interfaces import Capabilities
+
 
 class CrossEncoderReranker:
     """Score and rank documents against a query with a cross-encoder."""
@@ -249,6 +251,14 @@ class CrossEncoderReranker:
             or batch_size <= 0
         ):
             raise ValueError("batch_size must be a positive integer")
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Return declared runtime capabilities for this reranker."""
+        return Capabilities(
+            rerank=True,
+            instruction=(self.rerank_head == "causal_yes_no"),
+        )
 
     def __enter__(self) -> "CrossEncoderReranker":
         return self

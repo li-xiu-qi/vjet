@@ -682,5 +682,177 @@ class ContextManagerAndHintTests(unittest.TestCase):
         self.assertIn("device='cpu'", str(ctx.exception))
 
 
+@unittest.skipUnless(HAS_TORCH, "torch is required")
+class PackedPoolOnlyPruningTests(unittest.TestCase):
+    def test_qwen_causal_pool_only_matches_full_and_prunes_final_mlp(self):
+        import types
+        import torch.nn as nn
+        import vjet.varlen as varlen
+
+        torch.manual_seed(7)
+        hidden, heads, head_dim = 16, 2, 8
+        mlp_rows: list[int] = []
+
+        class _Norm(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.w = nn.Parameter(torch.ones(hidden))
+
+            def forward(self, x):
+                return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + 1e-6) * self.w
+
+        class _MLP(nn.Module):
+            def __init__(self, track: bool = False):
+                super().__init__()
+                self.fc1 = nn.Linear(hidden, hidden * 2, bias=False)
+                self.fc2 = nn.Linear(hidden * 2, hidden, bias=False)
+                self.track = track
+
+            def forward(self, x):
+                if self.track:
+                    mlp_rows.append(x.shape[0])
+                return self.fc2(torch.nn.functional.silu(self.fc1(x)))
+
+        class _Attn(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.q_proj = nn.Linear(hidden, hidden, bias=False)
+                self.k_proj = nn.Linear(hidden, hidden, bias=False)
+                self.v_proj = nn.Linear(hidden, hidden, bias=False)
+                self.o_proj = nn.Linear(hidden, hidden, bias=False)
+
+        class _Layer(nn.Module):
+            def __init__(self, track: bool = False):
+                super().__init__()
+                self.input_layernorm = _Norm()
+                self.self_attn = _Attn()
+                self.post_attention_layernorm = _Norm()
+                self.mlp = _MLP(track=track)
+
+        class _Model(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.config = types.SimpleNamespace(
+                    num_attention_heads=heads,
+                    num_key_value_heads=heads,
+                    hidden_size=hidden,
+                    head_dim=head_dim,
+                )
+                self.embed_tokens = nn.Embedding(64, hidden)
+                self.layers = nn.ModuleList([_Layer(False), _Layer(True)])
+                self.norm = _Norm()
+
+            def rotary_emb(self, x, position_ids):
+                total = position_ids.numel()
+                return torch.ones(1, total, head_dim), torch.zeros(1, total, head_dim)
+
+        model = _Model().eval()
+        id_lists = [[1, 2, 3], [4, 5, 6, 7, 8], [9, 10]]
+
+        def _fake_varlen(q, k, v, cu_q, cu_k, max_q, max_k, **kwargs):
+            lens = (cu_q[1:] - cu_q[:-1]).tolist()
+            return varlen._sdpa_fallback(q, k, v, lens, causal=True)
+
+        with mock.patch.object(varlen, "varlen_attn", side_effect=_fake_varlen):
+            with torch.inference_mode():
+                full = varlen._forward_one_pack_qwen_causal(
+                    model, None, id_lists, use_fused_rotary=False, has_qk_norm=False, pool_only=False
+                )
+                pruned = varlen._forward_one_pack_qwen_causal(
+                    model, None, id_lists, use_fused_rotary=False, has_qk_norm=False, pool_only=True
+                )
+
+        last_idx = torch.tensor([2, 7, 9], dtype=torch.long)
+        self.assertEqual(pruned.shape, (3, hidden))
+        self.assertLess((full[last_idx] - pruned).abs().max().item(), 1e-5)
+        self.assertGreater(
+            torch.nn.functional.cosine_similarity(full[last_idx], pruned, dim=-1).min().item(),
+            0.999999,
+        )
+        self.assertEqual(mlp_rows, [10, 3])
+
+    def test_xlmr_pool_only_matches_full_and_prunes_final_ffn(self):
+        import types
+        import torch.nn as nn
+        import vjet.varlen as varlen
+
+        torch.manual_seed(11)
+        hidden, heads = 16, 2
+        ffn_rows: list[int] = []
+
+        class _SelfAttn(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.query = nn.Linear(hidden, hidden)
+                self.key = nn.Linear(hidden, hidden)
+                self.value = nn.Linear(hidden, hidden)
+
+        class _AttnOut(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.dense = nn.Linear(hidden, hidden)
+
+            def forward(self, h, res):
+                return self.dense(h) + res
+
+        class _Inter(nn.Module):
+            def __init__(self, track: bool = False):
+                super().__init__()
+                self.dense = nn.Linear(hidden, hidden * 2)
+                self.track = track
+
+            def forward(self, x):
+                if self.track:
+                    ffn_rows.append(x.shape[0])
+                return torch.nn.functional.gelu(self.dense(x))
+
+        class _LayerOut(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.dense = nn.Linear(hidden * 2, hidden)
+
+            def forward(self, h, res):
+                return self.dense(h) + res
+
+        class _Layer(nn.Module):
+            def __init__(self, track: bool = False):
+                super().__init__()
+                self.attention = types.SimpleNamespace(self=_SelfAttn(), output=_AttnOut())
+                self.intermediate = _Inter(track=track)
+                self.output = _LayerOut()
+
+        class _Model(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.config = types.SimpleNamespace(num_attention_heads=heads, hidden_size=hidden)
+                self.emb = nn.Embedding(64, hidden)
+                self.layers = nn.ModuleList([_Layer(False), _Layer(True)])
+                self.encoder = types.SimpleNamespace(layer=self.layers)
+
+            def embeddings(self, input_ids, position_ids, token_type_ids):
+                return (self.emb(input_ids),)
+
+        model = _Model().eval()
+        id_lists = [[0, 2, 3, 4], [0, 5, 6], [0, 7, 8, 9, 10]]
+
+        def _fake_varlen(q, k, v, cu_q, cu_k, max_q, max_k, **kwargs):
+            lens = (cu_q[1:] - cu_q[:-1]).tolist()
+            return varlen._sdpa_fallback(q, k, v, lens, causal=False)
+
+        with mock.patch.object(varlen, "varlen_attn", side_effect=_fake_varlen):
+            with torch.inference_mode():
+                full = varlen._forward_one_pack_xlmr(model, None, id_lists, pool_only=False)
+                pruned = varlen._forward_one_pack_xlmr(model, None, id_lists, pool_only=True)
+
+        cls_idx = torch.tensor([0, 4, 7], dtype=torch.long)
+        self.assertEqual(pruned.shape, (3, hidden))
+        self.assertLess((full[cls_idx] - pruned).abs().max().item(), 1e-5)
+        self.assertGreater(
+            torch.nn.functional.cosine_similarity(full[cls_idx], pruned, dim=-1).min().item(),
+            0.999999,
+        )
+        self.assertEqual(ffn_rows, [12, 3])
+
+
 if __name__ == "__main__":
     unittest.main()

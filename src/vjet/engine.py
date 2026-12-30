@@ -14,6 +14,7 @@ import torch.nn.functional as F
 from transformers import AutoModel, AutoTokenizer
 
 from vjet.batching import length_sorted_indices
+from vjet.interfaces import Capabilities
 from vjet.pooling import cls_pool, last_token_pool, mean_pool
 from vjet.profiles import ModelProfile, load_local_profile, profile_from_config
 from vjet.sparse import aggregate_sparse
@@ -303,6 +304,19 @@ class EmbeddingEngine:
             token_w = token_w * (attention_mask.to(device=token_w.device) != 0)
         return aggregate_sparse(
             input_ids.cpu().tolist(), token_w.cpu().tolist(), _sparse_special_ids(self.tokenizer)
+        )
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Return declared runtime capabilities for this embedding engine."""
+        return Capabilities(
+            dense=True,
+            sparse=(self.sparse_linear is not None),
+            colbert=(self.colbert_linear is not None),
+            multi_vector=(self.colbert_linear is not None),
+            matryoshka=True,
+            custom_prompt=True,
+            task_lora=bool(self.profile.adapter),
         )
 
     def _supports_packed(self) -> bool:
@@ -629,6 +643,11 @@ class EmbeddingEngine:
                 restore = adapter.install_kernels(
                     self.model, use_fused_norm=use_fused_norm, use_fused_swiglu=use_fused_swiglu
                 )
+            pool_only = (
+                dense
+                and not (sparse and self.sparse_linear is not None)
+                and not (colbert and self.colbert_linear is not None)
+            )
             try:
                 for pack_idx in packs:
                     pack_seqs = [id_lists[i] for i in pack_idx]
@@ -640,6 +659,7 @@ class EmbeddingEngine:
                         pack_seqs,
                         max_tokens=max(max_tokens, max(pack_lens)),
                         use_fused_rotary=use_fused_rotary,
+                        pool_only=pool_only,
                     )
                     bounds: list[tuple[int, int]] = []
                     pos_acc = 0
@@ -647,12 +667,15 @@ class EmbeddingEngine:
                         bounds.append((pos_acc, pos_acc + ln))
                         pos_acc += ln
                     if dense:
-                        pool_idx = torch.tensor(
-                            [b[1] - 1 if adapter.pooling_position == "last" else b[0] for b in bounds],
-                            device=h.device,
-                            dtype=torch.long,
-                        )
-                        pooled = h[pool_idx][:, :dim_d].float()
+                        if pool_only and h.shape[0] == len(pack_lens):
+                            pooled = h[:, :dim_d].float()
+                        else:
+                            pool_idx = torch.tensor(
+                                [b[1] - 1 if adapter.pooling_position == "last" else b[0] for b in bounds],
+                                device=h.device,
+                                dtype=torch.long,
+                            )
+                            pooled = h[pool_idx][:, :dim_d].float()
                         if do_normalize:
                             pooled = F.normalize(pooled, p=2, dim=-1)
                         for orig_i, row_t in zip(pack_idx, pooled.cpu()):

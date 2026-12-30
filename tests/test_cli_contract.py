@@ -822,6 +822,49 @@ class CliContractTests(unittest.TestCase):
         self.assertEqual(self.fake_server.serve_forever_calls, 1)
         self.assertEqual(self.fake_server.server_close_calls, 1)
 
+    def test_bench_reports_throughput_and_optional_padded_comparison(self) -> None:
+        fake_torch = types.SimpleNamespace(
+            cuda=types.SimpleNamespace(
+                is_available=lambda: False,
+                synchronize=lambda: None,
+                reset_peak_memory_stats=lambda: None,
+                max_memory_allocated=lambda: 0,
+            )
+        )
+        with mock.patch.dict(sys.modules, {"torch": fake_torch}):
+            rc, out, err = self._run_main(
+                [
+                    "bench",
+                    "--model",
+                    "bench-model",
+                    "--device",
+                    "cpu",
+                    "--num-texts",
+                    "8",
+                    "--batch-size",
+                    "4",
+                    "--warmup",
+                    "1",
+                    "--runs",
+                    "2",
+                    "--compare-padded",
+                    "--local-files-only",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        payload = json.loads(out)
+        self.assertEqual(payload["model"], "bench-model")
+        self.assertEqual(payload["backend"], "torch")
+        self.assertEqual(payload["num_texts"], 8)
+        self.assertEqual(payload["dim"], 3)
+        self.assertGreater(payload["texts_per_sec"], 0.0)
+        self.assertIn("padded_median_ms", payload)
+        self.assertIn("packed_vs_padded_speedup", payload)
+        self.assertAlmostEqual(payload["min_cos_vs_padded"], 1.0, places=5)
+        engine = self._only_engine()
+        self.assertEqual(engine.close_calls, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

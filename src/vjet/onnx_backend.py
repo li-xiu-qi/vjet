@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from vjet.backends import resolve_onnx_providers
+from vjet.interfaces import Capabilities
 from vjet.profiles import ModelProfile, load_local_profile
 
 __all__ = [
@@ -200,6 +201,17 @@ class OnnxEmbeddingEngine:
         self.active_providers = list(self.session.get_providers())
         self._input_names = {inp.name for inp in self.session.get_inputs()}
         self._output_names = [self.session.get_outputs()[0].name]
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Return declared runtime capabilities for this ONNX embedding engine."""
+        return Capabilities(
+            dense=True,
+            sparse=False,
+            colbert=False,
+            matryoshka=True,
+            custom_prompt=True,
+        )
 
     def count_tokens(self, texts: str | Sequence[str]) -> int:
         items = [texts] if isinstance(texts, str) else list(texts)
@@ -442,6 +454,11 @@ class OnnxReranker:
                         raise RuntimeError(f"Non-finite ONNX reranker logit: {val}")
                     scores[orig_idx] = float(val)
         return scores
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Return declared runtime capabilities for this ONNX reranker."""
+        return Capabilities(rerank=True, instruction=False)
 
     def rank(
         self,

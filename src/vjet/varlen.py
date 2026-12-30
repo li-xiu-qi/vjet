@@ -89,6 +89,7 @@ def _forward_one_pack_qwen_causal(
     *,
     use_fused_rotary: bool = False,
     has_qk_norm: bool = True,
+    pool_only: bool = False,
 ) -> torch.Tensor:
     """Unified causal packed varlen forward for Qwen3 (with qk_norm) and Qwen2 (without)."""
     device = next(model.parameters()).device
@@ -116,7 +117,8 @@ def _forward_one_pack_qwen_causal(
         cos = torch.cat((cos, cos), dim=-1).contiguous()
         sin = torch.cat((sin, sin), dim=-1).contiguous()
 
-    for layer in model.layers:
+    last_layer_idx = len(model.layers) - 1
+    for idx, layer in enumerate(model.layers):
         res = x
         h = layer.input_layernorm(res)
         attn = layer.self_attn
@@ -145,8 +147,13 @@ def _forward_one_pack_qwen_causal(
             enable_gqa=(num_heads != num_kv_heads),
         )
         x = res + attn.o_proj(attn_out.reshape(total, num_heads * head_dim))
+        if pool_only and idx == last_layer_idx:
+            # 最后一层只需对每条样本的末 token 计算 MLP 与最终归一化，数学完全等价
+            x = x[cu_seqlens[1:].to(dtype=torch.long) - 1]
         x = x + layer.mlp(layer.post_attention_layernorm(x))
 
+    if pool_only and last_layer_idx < 0:
+        x = x[cu_seqlens[1:].to(dtype=torch.long) - 1]
     out = model.norm(x)
     return out.to(dtype=dtype) if out.dtype != dtype else out
 
@@ -158,9 +165,15 @@ def _forward_one_pack_qwen3(
     *,
     use_fused_rotary: bool = True,
     max_tokens: int | None = None,
+    pool_only: bool = False,
 ) -> torch.Tensor:
     return _forward_one_pack_qwen_causal(
-        model, tokenizer, id_lists, use_fused_rotary=use_fused_rotary, has_qk_norm=True
+        model,
+        tokenizer,
+        id_lists,
+        use_fused_rotary=use_fused_rotary,
+        has_qk_norm=True,
+        pool_only=pool_only,
     )
 
 
@@ -171,9 +184,15 @@ def _forward_one_pack_qwen2(
     *,
     use_fused_rotary: bool = False,
     max_tokens: int | None = None,
+    pool_only: bool = False,
 ) -> torch.Tensor:
     return _forward_one_pack_qwen_causal(
-        model, tokenizer, id_lists, use_fused_rotary=use_fused_rotary, has_qk_norm=False
+        model,
+        tokenizer,
+        id_lists,
+        use_fused_rotary=use_fused_rotary,
+        has_qk_norm=False,
+        pool_only=pool_only,
     )
 
 
@@ -194,6 +213,7 @@ def _forward_one_pack_xlmr(
     *,
     use_fused_rotary: bool = False,
     max_tokens: int | None = None,
+    pool_only: bool = False,
 ) -> torch.Tensor:
     device = next(model.parameters()).device
     lengths = [len(ids) for ids in id_lists]
@@ -220,12 +240,18 @@ def _forward_one_pack_xlmr(
         position_ids=position_ids,
         token_type_ids=token_type_ids,
     )[0].view(total, hidden_size)
-    for layer in model.encoder.layer:
+    last_layer_idx = len(model.encoder.layer) - 1
+    for idx, layer in enumerate(model.encoder.layer):
         a = layer.attention.self
         q, k, v = [proj(x).view(total, num_heads, head_dim) for proj in (a.query, a.key, a.value)]
         z = varlen_attn(q, k, v, cu_seqlens, cu_seqlens, max_seqlen, max_seqlen)
         x = layer.attention.output(z.reshape(total, hidden_size), x)
+        if pool_only and idx == last_layer_idx:
+            # XLM-R CLS 池化最后一层只需对每条样本的首 token 计算 FFN
+            x = x[cu_seqlens[:-1].to(dtype=torch.long)]
         x = layer.output(layer.intermediate(x), x)
+    if pool_only and last_layer_idx < 0:
+        x = x[cu_seqlens[:-1].to(dtype=torch.long)]
     return x
 
 

@@ -2,16 +2,20 @@
 
 import argparse
 import json
+import math
 import os
+import random
 import signal
+import statistics
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from typing import Any
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser with ``serve``, ``encode`` and ``rerank`` subcommands."""
+    """Build the argument parser with ``serve``, ``encode``, ``rerank`` and ``bench`` subcommands."""
     parser = argparse.ArgumentParser(
         prog="vjet",
         description="Inference engine for embedding (dense/sparse/ColBERT), multimodal embedding and reranking.",
@@ -85,6 +89,24 @@ def build_parser() -> argparse.ArgumentParser:
     rerank.add_argument("--batch-size", type=int, default=16)
     rerank.add_argument("--output", "-o", default=None)
     rerank.add_argument("--local-files-only", action="store_true", help="do not contact the Hugging Face Hub")
+
+    bench = subparsers.add_parser("bench", help="benchmark throughput, latency and parity on local hardware")
+    bench.add_argument("--model", type=str, required=True)
+    bench.add_argument("--device", type=str, default="cuda")
+    bench.add_argument("--backend", type=str, choices=("auto", "torch", "onnx"), default="auto")
+    bench.add_argument("--num-texts", type=int, default=128, help="number of synthetic variable-length texts")
+    bench.add_argument("--batch-size", type=int, default=32)
+    bench.add_argument("--max-length", type=int, default=512)
+    bench.add_argument("--warmup", type=int, default=2, help="warmup passes before timing")
+    bench.add_argument("--runs", type=int, default=3, help="timed passes to compute median throughput")
+    bench.add_argument("--dtype", type=str, default=None, help="torch dtype override (e.g. float16, bfloat16)")
+    bench.add_argument(
+        "--compare-padded",
+        action="store_true",
+        help="also run use_packed=False on torch backend to report speedup and min_cos_vs_padded",
+    )
+    bench.add_argument("--output", "-o", default=None)
+    bench.add_argument("--local-files-only", action="store_true", help="do not contact the Hugging Face Hub")
 
     return parser
 
@@ -339,6 +361,152 @@ def _run_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+_BENCH_WORDS: tuple[str, ...] = (
+    "vector", "engine", "embedding", "rerank", "search", "query", "document", "kernel",
+    "attention", "packed", "memory", "latency", "throughput", "index", "token", "batch",
+    "hybrid", "sparse", "dense", "cosine", "matrix", "layer", "model", "cache",
+    "server", "client", "stream", "fast", "light", "local", "cuda", "onnx",
+)
+
+
+def _synthetic_bench_texts(num_texts: int, seed: int = 0) -> list[str]:
+    rng = random.Random(seed)
+    return [
+        " ".join(rng.choice(_BENCH_WORDS) for _ in range(rng.randint(12, 96)))
+        for _ in range(num_texts)
+    ]
+
+
+def _min_cosine_pair(a_rows: list[Any], b_rows: list[Any]) -> float:
+    worst = 1.0
+    for va, vb in zip(a_rows, b_rows):
+        dot = sum(float(x) * float(y) for x, y in zip(va, vb))
+        na = math.sqrt(sum(float(x) * float(x) for x in va))
+        nb = math.sqrt(sum(float(y) * float(y) for y in vb))
+        cos = dot / (na * nb) if na > 0.0 and nb > 0.0 else 0.0
+        if cos < worst:
+            worst = cos
+    return worst
+
+
+def _run_bench(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if args.num_texts < 1:
+        parser.error("--num-texts must be >= 1")
+    if args.batch_size < 1:
+        parser.error("--batch-size must be >= 1")
+    if args.max_length < 1:
+        parser.error("--max-length must be >= 1")
+    if args.warmup < 0:
+        parser.error("--warmup must be >= 0")
+    if args.runs < 1:
+        parser.error("--runs must be >= 1")
+
+    texts = _synthetic_bench_texts(args.num_texts)
+    engine: Any = None
+    use_onnx = False
+    is_cuda = False
+    torch_mod: Any = None
+
+    try:
+        use_onnx = _use_onnx_backend(args.model, args.backend)
+        t_load0 = time.perf_counter()
+        if use_onnx:
+            from vjet.onnx_backend import OnnxEmbeddingEngine
+
+            engine = OnnxEmbeddingEngine(
+                args.model,
+                device=args.device,
+                max_length=args.max_length,
+                max_batch_size=args.batch_size,
+                local_files_only=args.local_files_only,
+            )
+        else:
+            import torch as torch_mod
+            from vjet.engine import EmbeddingEngine
+
+            engine = EmbeddingEngine(
+                args.model,
+                device=args.device,
+                dtype=args.dtype,
+                max_length=args.max_length,
+                max_batch_size=args.batch_size,
+                local_files_only=args.local_files_only,
+            )
+            is_cuda = str(getattr(engine, "device", args.device)).startswith("cuda") and torch_mod.cuda.is_available()
+        load_ms = (time.perf_counter() - t_load0) * 1000.0
+
+        def _sync() -> None:
+            if is_cuda and torch_mod is not None:
+                torch_mod.cuda.synchronize()
+
+        def _call(use_packed: bool) -> Any:
+            if use_onnx:
+                return engine.encode(texts, batch_size=args.batch_size, return_tensors="np")
+            return engine.encode(texts, batch_size=args.batch_size, use_packed=use_packed)
+
+        for _ in range(args.warmup):
+            _call(True)
+        _sync()
+
+        if is_cuda and torch_mod is not None:
+            torch_mod.cuda.reset_peak_memory_stats()
+
+        latencies_ms: list[float] = []
+        last_out: Any = None
+        for _ in range(args.runs):
+            _sync()
+            t0 = time.perf_counter()
+            last_out = _call(True)
+            _sync()
+            latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        med_ms = statistics.median(latencies_ms)
+        throughput = args.num_texts / (med_ms / 1000.0) if med_ms > 0 else 0.0
+        dense_rows = _to_dense_list(last_out)
+        dim = len(dense_rows[0]) if dense_rows else 0
+
+        payload: dict[str, Any] = {
+            "model": args.model,
+            "backend": "onnx" if use_onnx else "torch",
+            "device": str(getattr(engine, "device", args.device)),
+            "num_texts": args.num_texts,
+            "batch_size": args.batch_size,
+            "max_length": args.max_length,
+            "dim": dim,
+            "load_ms": round(load_ms, 2),
+            "median_ms": round(med_ms, 2),
+            "texts_per_sec": round(throughput, 2),
+        }
+        if is_cuda and torch_mod is not None:
+            payload["peak_vram_mb"] = round(torch_mod.cuda.max_memory_allocated() / (1024 * 1024), 1)
+
+        if args.compare_padded and not use_onnx:
+            for _ in range(args.warmup):
+                _call(False)
+            _sync()
+            pad_ms_list: list[float] = []
+            pad_out: Any = None
+            for _ in range(args.runs):
+                _sync()
+                t0 = time.perf_counter()
+                pad_out = _call(False)
+                _sync()
+                pad_ms_list.append((time.perf_counter() - t0) * 1000.0)
+            pad_med_ms = statistics.median(pad_ms_list)
+            pad_rows = _to_dense_list(pad_out)
+            payload["padded_median_ms"] = round(pad_med_ms, 2)
+            payload["packed_vs_padded_speedup"] = round(pad_med_ms / med_ms, 3) if med_ms > 0 else 0.0
+            payload["min_cos_vs_padded"] = round(_min_cosine_pair(dense_rows, pad_rows), 7)
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if engine is not None:
+            _close_quietly(engine)
+
+    return _emit_json(payload, args.output)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code."""
     if argv is None and hasattr(signal, "SIGPIPE"):
@@ -349,4 +517,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_encode(parser, args)
     if args.command == "rerank":
         return _run_rerank(parser, args)
+    if args.command == "bench":
+        return _run_bench(parser, args)
     return _run_serve(args)
