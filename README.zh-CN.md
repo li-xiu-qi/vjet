@@ -113,6 +113,7 @@ with CrossEncoderReranker("BAAI/bge-reranker-v2-m3", device="cuda", local_files_
 
 ```bash
 vjet encode --model ./bge-m3 --text "你好" --device cpu --local-files-only
+vjet bench --model ./bge-m3 --compare-padded --local-files-only
 vjet serve --model ./bge-m3 --rerank-model ./bge-reranker-v2-m3 --port 8000 --api-key "sk-my-secret"
 ```
 
@@ -134,6 +135,6 @@ VJet 内置给 AI 编码助手使用的 Skill：[skills/vjet/SKILL.md](https://g
 
 ## 文档与社区
 
-- **在线文档站**：[li-xiu-qi.github.io/vjet/zh/](https://li-xiu-qi.github.io/vjet/zh/)（[快速上手](https://li-xiu-qi.github.io/vjet/zh/quickstart) · [进阶用法](https://li-xiu-qi.github.io/vjet/zh/guides) · [模型矩阵](https://li-xiu-qi.github.io/vjet/zh/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/zh/http-api) · [部署与调优](https://li-xiu-qi.github.io/vjet/zh/deployment) · [参数速查](https://li-xiu-qi.github.io/vjet/zh/reference) · [架构设计](https://li-xiu-qi.github.io/vjet/zh/architecture) · [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)）
+- **在线文档站**：[li-xiu-qi.github.io/vjet/zh/](https://li-xiu-qi.github.io/vjet/zh/)（[快速上手](https://li-xiu-qi.github.io/vjet/zh/quickstart) · [实战教程](https://li-xiu-qi.github.io/vjet/zh/tutorials) · [进阶用法](https://li-xiu-qi.github.io/vjet/zh/guides) · [模型矩阵](https://li-xiu-qi.github.io/vjet/zh/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/zh/http-api) · [部署与调优](https://li-xiu-qi.github.io/vjet/zh/deployment) · [参数速查](https://li-xiu-qi.github.io/vjet/zh/reference) · [架构设计](https://li-xiu-qi.github.io/vjet/zh/architecture) · [基准实测](https://li-xiu-qi.github.io/vjet/zh/benchmarks)）
 - **基准脚本**：[benchmarks/README.md](https://github.com/li-xiu-qi/vjet/blob/main/benchmarks/README.md) · **English**：[README.md](https://github.com/li-xiu-qi/vjet/blob/main/README.md)
 - **贡献指南**：[CONTRIBUTING.md](https://github.com/li-xiu-qi/vjet/blob/main/CONTRIBUTING.md) · **许可证**：Apache-2.0（[LICENSE](https://github.com/li-xiu-qi/vjet/blob/main/LICENSE)）

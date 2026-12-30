@@ -1,10 +1,10 @@
 # 进阶用法
 
-本页提供多路混合检索、因果重排、图文多模态、扩展自定义模型以及配合 AI 编码助手使用的完整示例。
+本页提供高召回混合检索、指令可控重排、图文跨模态检索、自定义模型接入以及对接向量数据库的实战方案。
 
-## 1. 稠密 + 稀疏 + ColBERT 混合检索
+## 1. 一次前向搞定三路混合检索（Dense + Sparse + ColBERT）
 
-对于自带稀疏和 ColBERT 权重的模型（如 `BAAI/bge-m3`），`encode_hybrid` 可以在一次前向计算里同时输出三种向量。之后可以直接用 `vjet.sparse.sparse_dot` 算稀疏词匹配分数，用 `vjet.colbert.maxsim_score` 算 ColBERT MaxSim 分数：
+纯稠密向量擅长语义匹配，但面对商品编号、错误码、专有名词时容易漏召回。用 `BAAI/bge-m3` 配合 `encode_hybrid`，**一次前向计算就能同时产出稠密向量、稀疏词权重和 ColBERT 多向量**，不用跑三遍模型：
 
 ```python
 import torch
@@ -13,54 +13,72 @@ from vjet.colbert import maxsim_score
 from vjet.sparse import sparse_dot
 
 docs = [
-    "VJet 在 CUDA 上使用打包 varlen_attn 和融合 Triton 算子加速向量推理。",
+    "VJet 在 CUDA 上用打包 varlen_attn 和融合 Triton 算子加速推理。",
     "酸面团面包需要面粉、水、盐和足够长的发酵时间。",
 ]
 
-with EmbeddingEngine("BAAI/bge-m3", device="cuda", dtype="float16", local_files_only=False) as eng:
-    q = eng.encode_hybrid(["VJet 在 CUDA 上是怎么加速的"], query=True, dense=True, sparse=True, colbert=True, return_tensors="pt")
-    d = eng.encode_hybrid(docs, dense=True, sparse=True, colbert=True, return_tensors="pt")
+with EmbeddingEngine(
+    "BAAI/bge-m3",
+    device="cuda",
+    dtype="float16",
+    local_files_only=False,
+) as eng:
+    q = eng.encode_hybrid(
+        ["VJet 在 CUDA 上是怎么加速的"],
+        query=True,
+        dense=True,
+        sparse=True,
+        colbert=True,
+        return_tensors="pt",
+    )
+    d = eng.encode_hybrid(
+        docs,
+        dense=True,
+        sparse=True,
+        colbert=True,
+        return_tensors="pt",
+    )
 
-for i, text in enumerate(docs):
+for i, _ in enumerate(docs):
     dense_sim = float(torch.dot(q["dense"][0], d["dense"][i]))
     lex_sim = sparse_dot(q["sparse"][0], d["sparse"][i])
     colbert_sim = maxsim_score(q["colbert"][0], d["colbert"][i])
-    print(f"doc {i}: dense={dense_sim:.4f}  sparse={lex_sim:.4f}  colbert={colbert_sim:.4f}")
+    print(f"doc {i}: dense={dense_sim:.4f} sparse={lex_sim:.4f} colbert={colbert_sim:.4f}")
 ```
 
-说明：
-- 需要调用 `maxsim_score` 或 `maxsim_scores` 时，请传入 `return_tensors="pt"`，因为这两个函数接收 PyTorch 张量。
-- 如果 `sparse_linear.pt` 或 `colbert_linear.pt` 不在模型目录内，可以在初始化 `EmbeddingEngine` 时显式传入 `sparse_weight_path` 或 `colbert_weight_path`。
+需要直接调用 `maxsim_score` 时传 `return_tensors="pt"`；如果是批量算完写入向量库，传 `return_tensors="np"`（比返回 Python 列表快 `2.22x`）。
 
-## 2. CausalLM Yes/No 重排（`Qwen3-Reranker`）
+## 2. 指令可控重排（`Qwen3-Reranker`）
 
-`CrossEncoderReranker` 会自动识别 `Qwen/Qwen3-Reranker-0.6B` 这类 `ForCausalLM` 重排模型，自动启用左填充、左截断和模型官方的 `chat_template`，最终返回 `[0, 1]` 区间内的 `P(yes)` 概率。
-
-每次调用都可以传入自定义检索指令 `instruction`：
+当排序标准依赖业务规则（例如技术文档问答、法务条款匹配、客服工单检索）时，`Qwen/Qwen3-Reranker-0.6B` 支持通过自然语言 `instruction` 引导相关性判断，并直接输出 `[0, 1]` 区间内的 `P(yes)` 概率：
 
 ```python
 from vjet import CrossEncoderReranker
 
 docs = [
-    "VJet 支持 OpenAI /v1/embeddings、TEI /embed 和 Cohere /v1/rerank 接口。",
+    "VJet 支持 OpenAI /v1/embeddings、TEI /embed 和 Cohere /v1/rerank。",
     "Python 3.10 引入了结构化模式匹配语法。",
 ]
 
-with CrossEncoderReranker("Qwen/Qwen3-Reranker-0.6B", device="cuda", local_files_only=False) as rr:
+with CrossEncoderReranker(
+    "Qwen/Qwen3-Reranker-0.6B",
+    device="cuda",
+    local_files_only=False,
+) as rr:
     ranked = rr.rank(
         "VJet 支持哪些 HTTP 协议？",
         docs,
         top_k=2,
-        instruction="Given a technical question, retrieve passages that answer it accurately",
+        instruction="Retrieve passages that directly answer the technical question",
     )
-    # ranked: [{"index": 0, "score": 0.99...}, {"index": 1, "score": 0.00...}]
+    # [{"index": 0, "score": 0.99...}, {"index": 1, "score": 0.00...}]
 ```
 
-与常规序列分类重排器（如 `BAAI/bge-reranker-v2-m3`）的区别：后者会忽略 `instruction`，返回无界的原始回归 logit（可以是负数，也可以大于 1）。
+`CrossEncoderReranker` 会自动识别 `ForCausalLM` 重排模型，套用官方 `chat_template` 与左填充/左截断配置。
 
-## 3. 图文多模态向量（`jina-embeddings-v4`）
+## 3. 图文跨模态检索（`jina-embeddings-v4`）
 
-先安装多模态依赖（`pip install -e ".[torch,multimodal]"`）。`MultiModalEncoder` 支持直接传入 PIL 图像，并能在不重新加载模型的前提下按任务切换 LoRA（`"retrieval"`、`"text-matching"`、`"code"`）：
+安装多模态依赖（`pip install -e ".[torch,multimodal]"`）后，可把架构图、产品图和文本映射到同一向量空间，并在推理时按任务动态切换 LoRA（`"retrieval"`、`"text-matching"`、`"code"`），无需重新加载权重：
 
 ```python
 from PIL import Image
@@ -68,28 +86,33 @@ from vjet import MultiModalEncoder
 
 img = Image.open("diagram.png").convert("RGB")
 
-with MultiModalEncoder("jinaai/jina-embeddings-v4", device="cuda", dtype="bfloat16", task="retrieval") as mm:
-    # 单向量（2048 维，可用 truncate_dim 按 Matryoshka 维度截断）
+with MultiModalEncoder(
+    "jinaai/jina-embeddings-v4",
+    device="cuda",
+    dtype="bfloat16",
+    task="retrieval",
+) as mm:
+    # 2048 维单向量，支持按 Matryoshka 维度截断
     text_vecs = mm.encode_text(["向量推理引擎架构图"], truncate_dim=512)
     img_vecs = mm.encode_images([img], truncate_dim=512)
 
-    # 原生 128 维 token 多向量
+    # 原生 128 维 token 多向量，用于细粒度图文匹配
     img_multi = mm.encode_images([img], multi_vector=True)
 
-    # 推理时动态切换任务 LoRA
+    # 推理期无缝切换任务 LoRA
     code_vecs = mm.encode_text(["def encode_hybrid(): ..."], task="code")
 ```
 
-说明：`MultiModalEncoder` 默认 `local_files_only=False` 且 `trust_remote_code=True`，目前不支持音频和视频输入。
-
 ## 4. 扩展自定义模型与 Packed 适配器
 
-接入新的 Hugging Face `model_type` 不需要改动 VJet 核心代码。在创建 `EmbeddingEngine` 之前，调用 `register_profile_builder` 注册配置构建函数即可：
+无需修改或 fork VJet 核心代码，即可接入内部自研或最新发布的 Hugging Face 模型：
 
 ```python
-from vjet import ModelProfile, PackedAdapter, register_packed_adapter, register_profile_builder
+from vjet import ModelProfile, register_profile_builder
 
-def build_my_model(config, name, st_config, pooling_config, max_length, dtype, trust_remote_code):
+def build_my_model(
+    config, name, st_config, pooling_config, max_length, dtype, trust_remote_code
+):
     return ModelProfile(
         name=name,
         family="my_model",
@@ -104,34 +127,59 @@ def build_my_model(config, name, st_config, pooling_config, max_length, dtype, t
 register_profile_builder("my_model", build_my_model)
 ```
 
-如果模型目录里已经有标准的 `1_Pooling/config.json`，即使不调用 `register_profile_builder`，`EmbeddingEngine` 也会自动走通用 padded 配置。
+如需为新架构开启 CUDA 打包 `varlen_attn` 加速，再通过 `register_packed_adapter(name, adapter)` 注册对应的 `PackedAdapter` 即可。
 
-如果需要给新架构增加 CUDA 打包 `varlen_attn` 支持，再额外调用 `register_packed_adapter(name, PackedAdapter(...))`，提供一个返回 `(total_tokens, hidden_dim)` 张量的 `forward_pack(model, tokenizer, id_lists, *, use_fused_rotary=..., max_tokens=...)` 函数即可。
+### 抽象基类协议、`.capabilities` 自省与多模态适配器
+
+业务层可以直接面向零依赖的三大范式协议（`BaseEmbedder`、`BaseReranker`、`BaseMultimodalEncoder`）编程，并在运行时通过 `.capabilities` 判断当前模型是否支持稀疏头、ColBERT、指令重排或任务 LoRA：
+
+```python
+from vjet import BaseEmbedder, MultimodalAdapter, register_multimodal_adapter
+
+def index_texts(embedder: BaseEmbedder, texts: list[str]):
+    caps = embedder.capabilities
+    if caps.sparse:
+        return embedder.encode_hybrid(texts, dense=True, sparse=True, return_tensors="np")
+    return {"dense": embedder.encode(texts, output_dimension=512, return_tensors="np")}
+
+# 接入新多模态模型家族，无需修改 MultiModalEncoder 核心逻辑
+register_multimodal_adapter(
+    "my-vl-embed",
+    MultimodalAdapter(
+        name="my-vl-embed",
+        model_patterns=("my-vl-embed",),
+        supports_task_lora=False,
+        supports_multi_vector=True,
+        supports_matryoshka=True,
+    ),
+)
+```
 
 ## 5. 接入 OpenAI SDK 与向量数据库（RAG 搭配）
 
-VJet 不替代 Milvus、Qdrant 等向量数据库，而是作为它们上游的轻量向量计算与重排算力层。
+VJet 可以直接作为 **Milvus**、**Qdrant** 等向量数据库上游的高吞吐向量与重排算力层。
 
 ### 零改动接入 OpenAI SDK（兼容 LangChain / LlamaIndex）
 
-启动 `vjet serve` 后，直接把任意兼容 OpenAI 的客户端指向 `http://127.0.0.1:8000/v1`：
+启动 `vjet serve` 后，把任意兼容 OpenAI 的客户端指向 `http://127.0.0.1:8000/v1`：
 
 ```python
 from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="sk-my-secret")
-resp = client.embeddings.create(model="bge-m3", input=["VJet 可直接作为 Milvus 和 Qdrant 的算力层"])
-vec = resp.data[0].embedding  # list[float]，可直接写入向量库
+resp = client.embeddings.create(
+    model="bge-m3",
+    input=["VJet 可直接作为 Milvus 和 Qdrant 的算力层"],
+)
+vec = resp.data[0].embedding  # 可直接写入向量库
 ```
 
 ### 典型两阶段混合检索流程
 
-1. **入库编码**：用 `EmbeddingEngine.encode_hybrid(docs, dense=True, sparse=True, return_tensors="np")`（或 `POST /embed`）一次前向算出稠密和稀疏向量，写入 Milvus / Qdrant。
-2. **粗排召回**：从向量数据库检索 Top-50 候选文档。
-3. **精排重排**：把候选文档交给 `CrossEncoderReranker.rank(query, candidates, top_k=5)`（或 `POST /v1/rerank`）输出最终 Top-5。
+1. **入库编码**：调用 `encode_hybrid(docs, dense=True, sparse=True, return_tensors="np")`（或 `POST /embed`）一次前向算出稠密与稀疏向量，写入 Milvus / Qdrant。
+2. **粗排召回**：从向量库召回 Top-50 候选文档。
+3. **精排重排**：交给 `CrossEncoderReranker.rank(query, candidates, top_k=5)`（或 `POST /v1/rerank`）输出最终高精准 Top-5。
 
 ## 6. 配合 AI 编码助手使用
 
-VJet 自带给编码助手用的 Skill 文件：[`skills/vjet/SKILL.md`](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md)。把它复制到你自己项目的 `.claude/skills/vjet/SKILL.md`（或直接把路径交给助手），助手就会自动选对安装 extra、入口类、返回结构，以及 Python 和 HTTP 接口里不同的 `rerank` 参数名（Python 用 `documents`/`top_k`，HTTP 用 `texts`/`top_n`）。
-
-在 VJet 仓库内部开发的贡献者，还可以使用 `.claude/skills/` 下的 5 个工程与性能优化 Skill，完整索引见 [`AGENTS.md`](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)。
+把 [`skills/vjet/SKILL.md`](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md) 复制到你的项目 `.claude/skills/vjet/SKILL.md`，编码助手就能自动用对安装 extra、入口类和接口参数。在 VJet 仓内开发的贡献者还可以用 `.claude/skills/` 下的 5 个工程与性能优化 Skill，索引见 [`AGENTS.md`](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md)。

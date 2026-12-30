@@ -183,6 +183,23 @@ export_onnx_model(
 | `-o`, `--output FILE` | stdout | Write JSON output to file |
 | `--local-files-only` | off | Do not contact Hugging Face Hub |
 
+### `vjet bench`
+
+| Flag | Default | Description |
+|---|---|---|
+| `--model MODEL` | required | Local model directory or Hugging Face repo ID |
+| `--device DEVICE` | `cuda` | Execution device (`cuda`, `cpu`, `auto`) |
+| `--backend {auto,torch,onnx}` | `auto` | Execution backend |
+| `--num-texts N` | `128` | Number of synthetic variable-length texts |
+| `--batch-size N` | `32` | Batch size |
+| `--max-length N` | `512` | Max sequence length |
+| `--warmup N` | `2` | Warmup passes before timing |
+| `--runs N` | `3` | Timed passes for median throughput |
+| `--dtype DTYPE` | model default | Optional PyTorch dtype override (`float16`, `bfloat16`, `float32`) |
+| `--compare-padded` | off | Also run `use_packed=False` on PyTorch to report speedup and `min_cos_vs_padded` |
+| `-o`, `--output FILE` | stdout | Write JSON benchmark summary to file |
+| `--local-files-only` | off | Do not contact Hugging Face Hub |
+
 ## 3. Environment variables
 
 | Variable | Used by | Purpose |

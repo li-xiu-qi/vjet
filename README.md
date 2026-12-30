@@ -113,6 +113,7 @@ with CrossEncoderReranker("BAAI/bge-reranker-v2-m3", device="cuda", local_files_
 
 ```bash
 vjet encode --model ./bge-m3 --text "hello" --device cpu --local-files-only
+vjet bench --model ./bge-m3 --compare-padded --local-files-only
 vjet serve --model ./bge-m3 --rerank-model ./bge-reranker-v2-m3 --port 8000 --api-key "sk-my-secret"
 ```
 
@@ -134,6 +135,6 @@ VJet includes a ready-to-use skill for AI coding assistants at [skills/vjet/SKIL
 
 ## Documentation & community
 
-- **Docs**: [li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) ([Quickstart](https://li-xiu-qi.github.io/vjet/quickstart) · [Guides](https://li-xiu-qi.github.io/vjet/guides) · [Models](https://li-xiu-qi.github.io/vjet/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/http-api) · [Deployment](https://li-xiu-qi.github.io/vjet/deployment) · [Reference](https://li-xiu-qi.github.io/vjet/reference) · [Architecture](https://li-xiu-qi.github.io/vjet/architecture) · [Benchmarks](https://li-xiu-qi.github.io/vjet/benchmarks))
+- **Docs**: [li-xiu-qi.github.io/vjet](https://li-xiu-qi.github.io/vjet/) ([Quickstart](https://li-xiu-qi.github.io/vjet/quickstart) · [Tutorials](https://li-xiu-qi.github.io/vjet/tutorials) · [Guides](https://li-xiu-qi.github.io/vjet/guides) · [Models](https://li-xiu-qi.github.io/vjet/models) · [HTTP API](https://li-xiu-qi.github.io/vjet/http-api) · [Deployment](https://li-xiu-qi.github.io/vjet/deployment) · [Reference](https://li-xiu-qi.github.io/vjet/reference) · [Architecture](https://li-xiu-qi.github.io/vjet/architecture) · [Benchmarks](https://li-xiu-qi.github.io/vjet/benchmarks))
 - **Benchmark scripts**: [benchmarks/README.md](https://github.com/li-xiu-qi/vjet/blob/main/benchmarks/README.md) · **简体中文**: [README.zh-CN.md](https://github.com/li-xiu-qi/vjet/blob/main/README.zh-CN.md)
 - **Contributing**: [CONTRIBUTING.md](https://github.com/li-xiu-qi/vjet/blob/main/CONTRIBUTING.md) · **License**: Apache-2.0 ([LICENSE](https://github.com/li-xiu-qi/vjet/blob/main/LICENSE))

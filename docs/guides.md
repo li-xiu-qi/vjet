@@ -1,10 +1,10 @@
 # Task Guides
 
-End-to-end recipes for multi-vector retrieval, CausalLM reranking, multimodal encoding, custom model registration, and AI coding assistant integration.
+Practical recipes for building high-recall RAG pipelines, instruction-steered reranking, multimodal search, and custom model extensions with VJet.
 
-## 1. Hybrid dense + sparse + ColBERT retrieval
+## 1. One-pass hybrid retrieval (Dense + Sparse + ColBERT)
 
-On models that ship sparse and ColBERT projection weights (such as `BAAI/bge-m3`), `encode_hybrid` computes all three representations in a single backbone forward pass. You can score sparse weights directly with `vjet.sparse.sparse_dot` and ColBERT token vectors with `vjet.colbert.maxsim_score`:
+Dense embeddings capture semantic meaning, but often miss exact product IDs, error codes, or rare names. With `BAAI/bge-m3`, `encode_hybrid` computes **dense, sparse lexical weights, and ColBERT token vectors in one forward pass**, so you get full hybrid recall without running three models:
 
 ```python
 import torch
@@ -17,26 +17,40 @@ docs = [
     "Sourdough bread needs flour, water, salt, and fermentation time.",
 ]
 
-with EmbeddingEngine("BAAI/bge-m3", device="cuda", dtype="float16", local_files_only=False) as eng:
-    q = eng.encode_hybrid(["how does vjet accelerate cuda"], query=True, dense=True, sparse=True, colbert=True, return_tensors="pt")
-    d = eng.encode_hybrid(docs, dense=True, sparse=True, colbert=True, return_tensors="pt")
+with EmbeddingEngine(
+    "BAAI/bge-m3",
+    device="cuda",
+    dtype="float16",
+    local_files_only=False,
+) as eng:
+    q = eng.encode_hybrid(
+        ["how does vjet accelerate cuda"],
+        query=True,
+        dense=True,
+        sparse=True,
+        colbert=True,
+        return_tensors="pt",
+    )
+    d = eng.encode_hybrid(
+        docs,
+        dense=True,
+        sparse=True,
+        colbert=True,
+        return_tensors="pt",
+    )
 
-for i, text in enumerate(docs):
+for i, _ in enumerate(docs):
     dense_sim = float(torch.dot(q["dense"][0], d["dense"][i]))
     lex_sim = sparse_dot(q["sparse"][0], d["sparse"][i])
     colbert_sim = maxsim_score(q["colbert"][0], d["colbert"][i])
-    print(f"doc {i}: dense={dense_sim:.4f}  sparse={lex_sim:.4f}  colbert={colbert_sim:.4f}")
+    print(f"doc {i}: dense={dense_sim:.4f} sparse={lex_sim:.4f} colbert={colbert_sim:.4f}")
 ```
 
-Notes:
-- Pass `return_tensors="pt"` when feeding ColBERT outputs into `maxsim_score` / `maxsim_scores`, since those helpers operate on PyTorch tensors.
-- If `sparse_linear.pt` or `colbert_linear.pt` lives outside the model directory, pass `sparse_weight_path="..."` or `colbert_weight_path="..."` to `EmbeddingEngine`.
+Pass `return_tensors="pt"` when feeding ColBERT vectors into `maxsim_score` / `maxsim_scores`, or `return_tensors="np"` when writing vectors directly to a vector database (`2.22x` faster than Python float lists).
 
-## 2. CausalLM Yes/No reranking (`Qwen3-Reranker`)
+## 2. Instruction-steered reranking (`Qwen3-Reranker`)
 
-`CrossEncoderReranker` automatically detects `ForCausalLM` rerankers like `Qwen/Qwen3-Reranker-0.6B`, applies left padding, left truncation, and the model's official `chat_template`, and returns `P(yes)` probabilities in `[0, 1]`.
-
-You can customize the retrieval instruction per call:
+When retrieval relevance depends on domain rules (e.g., legal clauses, code docs, or customer support policies), `Qwen/Qwen3-Reranker-0.6B` lets you steer ranking with a natural-language `instruction` and outputs calibrated `[0, 1]` `P(yes)` probabilities:
 
 ```python
 from vjet import CrossEncoderReranker
@@ -46,21 +60,25 @@ docs = [
     "Python 3.10 introduced structural pattern matching.",
 ]
 
-with CrossEncoderReranker("Qwen/Qwen3-Reranker-0.6B", device="cuda", local_files_only=False) as rr:
+with CrossEncoderReranker(
+    "Qwen/Qwen3-Reranker-0.6B",
+    device="cuda",
+    local_files_only=False,
+) as rr:
     ranked = rr.rank(
         "Which HTTP protocols does VJet support?",
         docs,
         top_k=2,
-        instruction="Given a technical question, retrieve passages that answer it accurately",
+        instruction="Retrieve passages that directly answer the technical question",
     )
-    # ranked: [{"index": 0, "score": 0.99...}, {"index": 1, "score": 0.00...}]
+    # [{"index": 0, "score": 0.99...}, {"index": 1, "score": 0.00...}]
 ```
 
-Contrast with sequence-classification rerankers (`BAAI/bge-reranker-v2-m3`): those ignore `instruction` and return raw unbounded regression logits (which can be negative or greater than 1).
+`CrossEncoderReranker` automatically detects `ForCausalLM` rerankers and configures their official `chat_template`, left padding, and left truncation.
 
-## 3. Multimodal text and image embeddings (`jina-embeddings-v4`)
+## 3. Multimodal text & image search (`jina-embeddings-v4`)
 
-Install the multimodal extra first (`pip install -e ".[torch,multimodal]"`). `MultiModalEncoder` accepts PIL images (or file paths / inputs supported by the model processor) and lets you switch task LoRA adapters (`"retrieval"`, `"text-matching"`, `"code"`) without reloading weights:
+Index diagrams, screenshots, and product photos alongside text in the same vector space (`pip install -e ".[torch,multimodal]"`), and switch task LoRA adapters (`"retrieval"`, `"text-matching"`, `"code"`) on the fly without reloading weights:
 
 ```python
 from PIL import Image
@@ -68,28 +86,33 @@ from vjet import MultiModalEncoder
 
 img = Image.open("diagram.png").convert("RGB")
 
-with MultiModalEncoder("jinaai/jina-embeddings-v4", device="cuda", dtype="bfloat16", task="retrieval") as mm:
+with MultiModalEncoder(
+    "jinaai/jina-embeddings-v4",
+    device="cuda",
+    dtype="bfloat16",
+    task="retrieval",
+) as mm:
     # Single-vector (2048-d, optionally truncated via Matryoshka truncate_dim)
-    text_vecs = mm.encode_text(["architecture diagram of vector engine"], truncate_dim=512)
+    text_vecs = mm.encode_text(["vector inference architecture"], truncate_dim=512)
     img_vecs = mm.encode_images([img], truncate_dim=512)
 
-    # Native 128-d token multi-vectors for late interaction
+    # Native 128-d token multi-vectors for fine-grained late interaction
     img_multi = mm.encode_images([img], multi_vector=True)
 
     # Switch task LoRA adapter at inference time
     code_vecs = mm.encode_text(["def encode_hybrid(): ..."], task="code")
 ```
 
-Note: `MultiModalEncoder` defaults to `local_files_only=False` and `trust_remote_code=True`. Audio and video inputs are not supported.
-
 ## 4. Registering a custom model or packed adapter
 
-You do not need to edit VJet's core engine to add a custom Hugging Face `model_type`. Register a `ModelProfile` builder (and optionally a `PackedAdapter` for CUDA `varlen_attn`) before constructing `EmbeddingEngine`:
+Plug in proprietary or newly released Hugging Face architectures without forking VJet:
 
 ```python
-from vjet import ModelProfile, PackedAdapter, register_packed_adapter, register_profile_builder
+from vjet import ModelProfile, register_profile_builder
 
-def build_my_model(config, name, st_config, pooling_config, max_length, dtype, trust_remote_code):
+def build_my_model(
+    config, name, st_config, pooling_config, max_length, dtype, trust_remote_code
+):
     return ModelProfile(
         name=name,
         family="my_model",
@@ -104,15 +127,39 @@ def build_my_model(config, name, st_config, pooling_config, max_length, dtype, t
 register_profile_builder("my_model", build_my_model)
 ```
 
-If your model directory already contains a standard `1_Pooling/config.json`, `EmbeddingEngine` automatically falls back to a generic padded profile even without calling `register_profile_builder`.
+To enable CUDA packed `varlen_attn` on a new architecture, also register a `PackedAdapter` via `register_packed_adapter(name, adapter)`.
 
-For contributors adding packed varlen execution, call `register_packed_adapter(name, PackedAdapter(...))` with a `forward_pack(model, tokenizer, id_lists, *, use_fused_rotary=..., max_tokens=...)` function returning `(total_tokens, hidden_dim)`.
+### Thin base protocols, `.capabilities`, and multimodal adapters
+
+Write backend-agnostic application code against VJet's three zero-dependency `Protocol` interfaces (`BaseEmbedder`, `BaseReranker`, `BaseMultimodalEncoder`) and inspect model-specific features at runtime through `.capabilities`:
+
+```python
+from vjet import BaseEmbedder, MultimodalAdapter, register_multimodal_adapter
+
+def index_texts(embedder: BaseEmbedder, texts: list[str]):
+    caps = embedder.capabilities
+    if caps.sparse:
+        return embedder.encode_hybrid(texts, dense=True, sparse=True, return_tensors="np")
+    return {"dense": embedder.encode(texts, output_dimension=512, return_tensors="np")}
+
+# Plug in a new multimodal model family without modifying MultiModalEncoder
+register_multimodal_adapter(
+    "my-vl-embed",
+    MultimodalAdapter(
+        name="my-vl-embed",
+        model_patterns=("my-vl-embed",),
+        supports_task_lora=False,
+        supports_multi_vector=True,
+        supports_matryoshka=True,
+    ),
+)
+```
 
 ## 5. Pairing VJet with OpenAI SDK and vector databases (RAG)
 
-VJet does not replace vector databases like Milvus or Qdrant; it serves as their lightweight embedding and reranking compute layer.
+VJet acts as the high-throughput embedding and reranking compute layer in front of vector databases like **Milvus** and **Qdrant**.
 
-### Drop-in OpenAI SDK (works with LangChain / LlamaIndex too)
+### Drop-in OpenAI SDK (compatible with LangChain & LlamaIndex)
 
 Start `vjet serve`, then point any OpenAI-compatible client at `http://127.0.0.1:8000/v1`:
 
@@ -120,18 +167,19 @@ Start `vjet serve`, then point any OpenAI-compatible client at `http://127.0.0.1
 from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="sk-my-secret")
-resp = client.embeddings.create(model="bge-m3", input=["VJet pairs with Milvus and Qdrant"])
-vec = resp.data[0].embedding  # list[float], ready to insert into your vector DB
+resp = client.embeddings.create(
+    model="bge-m3",
+    input=["VJet pairs with Milvus and Qdrant"],
+)
+vec = resp.data[0].embedding  # ready to insert into your vector DB
 ```
 
-### Typical two-stage hybrid RAG flow
+### Two-stage hybrid RAG pipeline
 
-1. **Ingest**: call `EmbeddingEngine.encode_hybrid(docs, dense=True, sparse=True, return_tensors="np")` (or `POST /embed`) to compute dense and sparse vectors in one pass and store them in Milvus / Qdrant.
-2. **Retrieve**: query your vector database for the top-50 candidates.
-3. **Rerank**: pass the top-50 candidates to `CrossEncoderReranker.rank(query, candidates, top_k=5)` (or `POST /v1/rerank`) for final precision.
+1. **Ingest**: call `encode_hybrid(docs, dense=True, sparse=True, return_tensors="np")` (or `POST /embed`) to generate dense + sparse vectors in one pass and upsert into Milvus or Qdrant.
+2. **Retrieve**: fetch top-50 candidates from your vector DB.
+3. **Rerank**: pass those 50 candidates to `CrossEncoderReranker.rank(query, candidates, top_k=5)` (or `POST /v1/rerank`) to boost top-5 precision.
 
 ## 6. Using VJet with AI coding assistants
 
-VJet ships a dedicated agent skill at [`skills/vjet/SKILL.md`](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md). Copy it into your own project's `.claude/skills/vjet/SKILL.md` (or pass the path directly to your coding assistant) so the assistant automatically uses the right extras, entry points, return shapes, and `rerank` parameter names (`documents` / `top_k` in Python vs `texts` / `top_n` in HTTP).
-
-Contributors working inside the VJet repository also have five engineering and optimization skills under `.claude/skills/`, indexed in [`AGENTS.md`](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md).
+Copy [`skills/vjet/SKILL.md`](https://github.com/li-xiu-qi/vjet/blob/main/skills/vjet/SKILL.md) into `.claude/skills/vjet/SKILL.md` in your project so your coding assistant automatically uses the right install extras, entry points, and HTTP/Python schemas. Contributors working inside VJet have five engineering skills under `.claude/skills/`, indexed in [`AGENTS.md`](https://github.com/li-xiu-qi/vjet/blob/main/AGENTS.md).

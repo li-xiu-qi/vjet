@@ -1,46 +1,39 @@
 # 架构设计
 
-VJet 按四层划分，让模型配置、打包算子、向量后处理与 HTTP 服务可以各自演进。下面的名字严格对应 `src/vjet/` 里的真实模块与符号：第 3 层没有额外的抽象 Head 基类，而是由编排层直接调用的函数和独立封装类。
+VJet 的架构只围绕一件事：**在不引入重型大模型生成运行时的前提下，把每 GB 显存上的向量与重排吞吐压到极致**。
 
 ![VJet 四层架构图](/architecture-diagram-zh.jpg)
 
-## Layer 1：模型配置注册表（`profiles.py`）
+## 为什么 VJet 能提速 3.4 倍、省掉 84% 显存
 
-- `ModelProfile` 是不可变 dataclass，集中描述模型的 `family`、`model_type`、`pooling`（`cls` / `mean` / `last`）、`causal`、`query_prefix`、`document_prefix`、`normalize`、`supports_sparse`、`dtype`、`max_length` 和 `trust_remote_code`。
-- `register_profile_builder(model_type, builder)` 把 Hugging Face `config.json` 里的 `model_type` 映射到对应的配置构建函数，外部扩展不需要改 `profiles.py`。
-- 遇到未注册的 `model_type` 时，如果模型目录里有 `1_Pooling/config.json`，就回退到通用 Profile；否则抛出 `ValueError`。
+传统向量推理方案往往把大量 GPU 算力浪费在三个地方：
 
-## Layer 2：执行后端与算子分发（`backends.py`, `varlen.py`, `onnx_backend.py`）
+1. **变长文本的填充浪费**：真实 RAG 语料里既有 20 字的标题，也有 800 字的正文。常规 padded 批处理会把整批都补齐到最长那条，大量注意力计算和激活显存全白白花在无意义的 pad token 上。
+2. **小算子启动与显存带宽瓶颈**：`0.3B - 1.5B` 级别的向量模型算力密度不高，未融合的 RMSNorm、RoPE 和 SwiGLU 每层要发起几十次小 kernel 调用，瓶颈卡死在显存读写带宽上。
+3. **通用 LLM 引擎的运行时包袱**：vLLM、SGLang 等引擎为自回归解码预留了大块 KV cache 显存池和复杂调度器，冷启动动辄 45 秒以上，但单次前向的向量和重排模型根本用不到这些机制。
 
-- `PackedAdapter` 是不可变 dataclass，包含以下字段：
-  - `name`：注册名（如 `"qwen3"`）。
-  - `pooling_position`：`"last"` 或 `"first"`。
-  - `forward_pack`：`(model, tokenizer, id_lists, *, use_fused_rotary=..., max_tokens=...) -> Tensor(total_tokens, hidden)`。
-  - `model_types`：显式匹配的 `model_type` 元组（如 `("xlm-roberta",)`）；为空时按 `profile.family == name` 或 `profile.model_type == name` 匹配。
-  - `pooling`：可选的池化约束（例如 XLM-R packed 只支持 `"cls"`）。
-  - `supports_remote_code`：设为 `False` 时跳过需要 `trust_remote_code` 的模型（XLM-R packed 为 `False`）。
-  - `install_kernels`：可选的 `(model, *, use_fused_norm, use_fused_swiglu) -> restore_fn` 算子替换作用域。
-  - `supports_fused_rotary`：硬件支持时启用融合 rotary。
-- **注册表分发**：`resolve_packed_adapter(profile)` 遍历 `_PACKED_ADAPTERS.values()` 并调用 `adapter.matches(profile)`，避免在核心逻辑里写硬编码的 `if/elif` 模型分支。调用顶层导出的 `register_packed_adapter(name, adapter)`，就能让新架构接入 packed 路径。
-- **打包执行**：`EmbeddingEngine._encode_packed_core` 每次请求只按 `(max_tokens, batch_size)` 分组一次，直接调用适配器的 `forward_pack`，避免重复分批和不必要的 Python 列表转换。Triton 算子替换放在 `self._infer_lock` 保护的 `try/finally` 中，确保并发调用互不干扰且退出时一定恢复原状。
-- **硬件自动回退**：`_supports_packed()` 会检查 CUDA 可用性、`has_varlen_attn()` 和适配器匹配结果。在 ROCm（无 `varlen`）、CPU 或暂不支持 packed 的模型上，自动切到按长度排序的 padded 路径。
-- **ONNX Runtime 后端（`onnx_backend.py`）**：当目录存在 `tokenizer.json` 且安装了 `tokenizers` 时，`OnnxEmbeddingEngine` 和 `OnnxReranker` 直接用 Rust `tokenizers.Tokenizer` 分词，完全不导入 `torch` 或 `transformers`；否则才回退到 `transformers.AutoTokenizer`。运行时默认关闭 `enable_mem_pattern`，把 `intra_op_num_threads` 设为物理核数，并按 `max_batch_tokens` 切分批次。导出函数 `export_onnx_model` 是独立入口，需要安装 `pip install -e ".[export]"`。
+VJet 通过四层精简架构把这三个瓶颈逐一拆掉。
 
-## Layer 3：池化与向量后处理（`pooling.py`, `sparse.py`, `colbert.py`, `rerank.py`, `multimodal.py`）
+## Layer 1：模型配置与批处理
 
-- `pooling.py`：纯 PyTorch 实现的 `cls_pool`、`last_token_pool`、`mean_pool` 以及对应的 packed 版本。
-- `sparse.py`：纯标准库实现的 `aggregate_sparse`（对引擎做完 ReLU 的权重按 token id 取最大值，跳过特殊和填充 token）与 `sparse_dot`，方便引擎和纯标准库单测共用。
-- `colbert.py`：`load_colbert_head`（加载 `colbert_linear.pt` 为无偏置 `Linear`）、`encode_colbert_tokens` 和 `maxsim_score(s)`。`colbert_linear` 和 `sparse_linear` 是直接挂在 `EmbeddingEngine` 上的 `torch.nn.Linear`，不额外套壳。
-- `rerank.py`：`CrossEncoderReranker` 统一封装序列分类重排（原始 logit）和 CausalLM Yes/No 重排（概率）。
+- **声明式模型配置（`profiles.py`）**：用不可变 `ModelProfile` 统一描述每种模型的池化方式（`cls` / `mean` / `last`）、注意力方向（双向或因果）、查询/文档前缀、默认精度与归一化规则。
+- **免改源码扩展**：调用 `register_profile_builder(model_type, builder)` 即可接入新架构；带标准 `1_Pooling/config.json` 的未登记模型也能自动适配运行。
+- **长度排序与 Token 预算组批（`batching.py`）**：按文本长度和 `max_tokens` 预算动态打包，让每次 GPU 前向都跑在高效区间，算完自动还原原始顺序。
 
-## Layer 4：对外接口、CLI 与 HTTP（`engine.py`, `server.py`, `cli.py`, `st_compat.py`）
+## Layer 2：执行后端与算子加速（推理性能核心）
 
-- `EmbeddingEngine` 编排 dense、sparse、ColBERT 和 hybrid 推理，内部由 `threading.RLock` 保护（`thread_safe = True`）；传入 `return_tensors="np"` 或 `"pt"` 可直接拿到数组或张量。
-- `SentenceEncoder`（`st_compat.py`）把 `EmbeddingEngine` 包装成 Sentence-Transformers 风格接口，方便老项目迁移。
-- `server.py` 基于标准库 `ThreadingHTTPServer`（HTTP/1.1 keep-alive），提供以下路由：
-  - OpenAI `/v1/embeddings`（支持 `encoding_format` float/base64、`dimensions`、`usage`）
-  - TEI `/embed`（支持 `sparse`、`colbert`、`multi_vector`、`sparse_output`、`images`）
-  - TEI `/rerank`（纯数组 `[{"index", "score", "text"?}]`）和 Cohere/Jina `/v1/rerank`（`{"model", "results": [{"index", "relevance_score", "document"?}]}`）
-  - `/health`（免鉴权）、`/info`、`/metrics`、`/v1/models`。
-- 安装可选 `[http]`（`orjson`）后直接序列化 NumPy 数组（`OPT_SERIALIZE_NUMPY | OPT_NON_STR_KEYS`）；未安装时自动回退到标准库 `json`。
-- 服务端未预期异常只在 stderr 打印完整堆栈，HTTP 响应统一返回 `500 {"error": {"message": "Internal server error", "type": "server_error"}}`，不会向客户端暴露内部异常细节或本机路径。
+- **声明式适配器分发（`backends.py`）**：`resolve_packed_adapter(profile)` 自动将支持的架构（`qwen3`、`qwen2`、CLS `xlm-roberta`）路由到打包执行路径，无硬编码模型分支。
+- **CUDA 无填充打包 `varlen_attn` + 融合 Triton 算子（`varlen.py`, `kernels/qwen3.py`）**：把同一预算包里的变长序列拼成一条无填充扁平张量，用 `cu_seqlens` 区分样本边界，彻底消除 pad 计算；在 Qwen3 上叠加融合 Triton RMSNorm、RoPE 和 SwiGLU 后，吞吐进一步翻倍（GB10 上从 `329.9` 提到 `731.7 texts/s`），峰值显存从 `10.1 GB` 压到 `1.5 GB`。
+- **跨硬件自动适配**：在没有 `varlen_attn` 的 AMD ROCm 或 CPU 上，自动切到按长度排序的 padded 路径（ROCm 支持 AOTriton 加速）。
+- **零 PyTorch ONNX 后端（`onnx_backend.py`）**：结合 `onnxruntime` 与 Rust `tokenizers`，关闭 `enable_mem_pattern` 防止变长输入引起内存暴涨，并将线程数自动对齐物理 CPU 核数。
+
+## Layer 3：池化与向量后处理
+
+- **`pooling.py`**：直接从打包后的扁平张量（`cu_seqlens`）或常规批次中提取 CLS、mean 或 last-token 向量。
+- **`sparse.py`**：纯标准库实现稀疏词权重聚合（`aggregate_sparse`）与点积打分（`sparse_dot`），下游服务无需导入 PyTorch 即可算分。
+- **`colbert.py`**：将 token 隐状态投影为 ColBERT 多向量（`encode_colbert_tokens`）并计算 `maxsim_score`。通过 `encode_hybrid`，稠密、稀疏和 ColBERT 共享同一次骨干前向，只付一次 Transformer 计算成本。
+
+## Layer 4：对外接口、CLI 与 HTTP 服务
+
+- **Python 接口（`engine.py`, `rerank.py`, `multimodal.py`, `st_compat.py`）**：线程安全（`threading.RLock`），支持 `with` 自动回收资源；通过 `return_tensors="np"` / `"pt"` 直出数组或张量，消除 Python 列表转换开销。
+- **HTTP 服务与客户端（`server.py`, `client.py`）**：基于标准库 `ThreadingHTTPServer` 实现 HTTP/1.1 keep-alive，兼容 OpenAI `/v1/embeddings`、TEI `/embed` 与 `/rerank`、Cohere/Jina `/v1/rerank`，并提供 `/health`、`/info`、`/metrics` 和 `/v1/models`。配合可选 `orjson`，NumPy 数组直出 JSON，HTTP 吞吐再提 `+21%` 到 `+32%`。

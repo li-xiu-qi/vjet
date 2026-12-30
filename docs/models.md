@@ -1,43 +1,43 @@
 # Model Coverage
 
-Different families use different entry points: `EmbeddingEngine` (and `st_compat.SentenceEncoder`) for text encoders, `CrossEncoderReranker` for cross-encoder / causal rerankers, and `MultiModalEncoder` for text+image models. They are not interchangeable. All of them plus `OnnxEmbeddingEngine`, `OnnxReranker`, `EmbeddingClient` and `HybridOutput` are importable from top-level `vjet` (`from vjet import ...`); see [Quickstart](./quickstart.md#2-choose-an-entry-point) for a selection table.
+Pick the right model for your workload, then load it through the matching VJet entry point (`from vjet import ...`).
 
-## Text backbone models (`EmbeddingEngine`)
+## Recommended models by use case
 
-| Model / family | `model_type` | Pooling & attention | Sparse | ColBERT | Packed varlen on CUDA | Parity / Notes |
-|---|---|---|---|---|---|---|
-| `BAAI/bge-m3` | `xlm-roberta` | CLS, bidirectional | Yes (`sparse_linear.pt` or `sparse_weight_path`) | Yes (`colbert_linear.pt` or `colbert_weight_path`) | Bidirectional `varlen_attn` | CUDA & ROCm; dense `min_cos=0.9999585` |
-| Other CLS-pooled XLM-RoBERTa (`jina-embeddings-v3` uses padded because of remote code / mean pooling) | `xlm-roberta` | CLS/mean from `1_Pooling/config.json` | With head weights | With head weights | Only when `pooling == "cls"` and `trust_remote_code=False` | Packed requires CLS |
-| `Qwen/Qwen3-Embedding-0.6B` | `qwen3` | Last token, causal | No | No | Causal `varlen_attn` + Triton RMSNorm/rotary/SwiGLU | CUDA `min_cos=0.9999934` |
-| `BAAI/bge-code-v1`, `jinaai/jina-code-embeddings-0.5b` | `qwen2` | Last token, causal | No | No | Causal `varlen_attn` via `qwen2` `PackedAdapter` | 2.46x / 2.60x vs padded |
-| `gte-modernbert-base`, `modernbert-embed-base` | `modernbert` | Mean/CLS from `1_Pooling` | No | No | Length-sorted padded | Built-in profile |
-| `nomic-embed-text-*`, `gte-multilingual-base` | `nomic_bert` / `new` | Mean/CLS from `1_Pooling` | No | No | Length-sorted padded | Built-in profile |
-| `bge-base-zh-v1.5`, `bge-small-zh-v1.5` and other BERT/MPNet encoders | `bert` / `mpnet` | Mean/CLS from `1_Pooling` | With head weights | With head weights | Padded path (no BERT `PackedAdapter` yet) | CUDA `min_cos > 0.999999` |
-| Google `embeddinggemma-300m` / Gemma family | `gemma3_text` / `gemma2` / `gemma` | Mean or per `1_Pooling`, bf16 default | No | No | Length-sorted padded | Gated HF checkpoint needs HF token |
-| `jina-embeddings-v5-text-small` / `nano` | `jina_embeddings_v5` | Last token (`trust_remote_code` auto-detected) | No | No | Length-sorted padded | `min_cos=0.9999983` / `0.9999984` vs official `model.encode` |
-| `jina-embeddings-v3` | `xlm-roberta` (`auto_map`) | Mean, bf16 default (`trust_remote_code` auto-detected) | No | No | Length-sorted padded | Remote-code auto-detected |
-
-Registered `model_type` builders in `profiles.py`: `xlm-roberta`, `bert`, `mpnet`, `qwen3`, `qwen2`, `gemma3_text`, `gemma2`, `gemma`, `jina_embeddings_v5`, `modernbert`, `nomic_bert`, `new`.
-
-**Fallback rule (exact):** an unlisted `model_type` does **not** always raise. If the model directory provides `1_Pooling/config.json` (`pooling_config`), `profile_from_config` builds a generic `ModelProfile` with `family="generic"` and runs it on the padded path. `profile_from_config` raises `ValueError("Unsupported model_type: ...")` only when neither a registered builder nor `1_Pooling` metadata exists. Cross-encoder checkpoints should go through `CrossEncoderReranker`, not `EmbeddingEngine`.
-
-### Prefixes, tokenization and head weights
-
-- `query=True` applies `profile.query_prefix` (`config_sentence_transformers.json` `prompts.query` or model default); `prompt="..."` overrides it explicitly.
-- Padded path tokenizes with right padding and sorts by string length (`length_sorted_indices`) when batch count exceeds `batch_size`, restoring original input order. Packed path tokenizes without padding, groups under `max_tokens` and `batch_size`, and restores order per head.
-- Optional head resolution order: explicit `sparse_weight_path` / `colbert_weight_path` → file inside local model dir (`sparse_linear.pt`, `colbert_linear.pt`) → Hub download (only when `model` is a Hub repo id, honoring `local_files_only`). Missing heads never block `encode()`; calling `encode_sparse()` / `encode_colbert()` without the head raises `ValueError`.
-
-## Reranking (`CrossEncoderReranker`)
-
-| Model type | Examples | Output of `score()` | Parity / Notes |
+| Use case | Recommended model | Entry point | Why it shines on VJet |
 |---|---|---|---|
-| Sequence classification (`num_labels=1`) | `BAAI/bge-reranker-v2-m3`, ModernBERT rerankers | Raw regression logits | Exact `max_abs_diff=0.0` vs HF on CUDA & ROCm; length sorting +54.5% throughput |
-| CausalLM Yes/No (`ForCausalLM` architecture) | `Qwen/Qwen3-Reranker-0.6B` and Qwen3-Reranker family | `P(yes)` softmax probability in `[0, 1]` using official chat template, left padding, left truncation | Auto-detected from `architectures` (`ForCausalLM` without `ForSequenceClassification`) |
+| Multilingual hybrid RAG (dense + sparse + ColBERT) | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) | `EmbeddingEngine` | One-pass `encode_hybrid`, `1,058 texts/s` packed on GB10 |
+| High-quality dense embeddings (CN/EN) | [Qwen/Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | `EmbeddingEngine` | Packed `varlen_attn` + fused Triton kernels: `3.4x` faster than HF |
+| Code retrieval | [BAAI/bge-code-v1](https://huggingface.co/BAAI/bge-code-v1), [jinaai/jina-code-embeddings-0.5b](https://huggingface.co/jinaai/jina-code-embeddings-0.5b) | `EmbeddingEngine` | `2.46x - 2.60x` packed Qwen2 speedup |
+| Lightweight CPU / edge (zero PyTorch) | [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) | `OnnxEmbeddingEngine` | `303 - 506 texts/s` FP32 ONNX, `+8.4%` faster than FastEmbed |
+| Second-stage reranking | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) or [Qwen/Qwen3-Reranker-0.6B](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) | `CrossEncoderReranker` | Length sorting `+54.5%`; supports instruction-steered Yes/No scoring |
+| Text + image retrieval | [jinaai/jina-embeddings-v4](https://huggingface.co/jinaai/jina-embeddings-v4) | `MultiModalEncoder` | 2048-d single vectors or 128-d multi-vectors with runtime task LoRA |
 
-## Multimodal (`MultiModalEncoder`)
+## Text embedding models (`EmbeddingEngine`)
 
-| Model | Capabilities | Parity / Notes |
+| Model / family | `model_type` | Pooling & attention | Sparse / ColBERT | CUDA execution | Parity / Notes |
+|---|---|---|---|---|---|
+| `BAAI/bge-m3` | `xlm-roberta` | CLS, bidirectional | Both | Bidirectional `varlen_attn` | `min_cos=0.9999585` |
+| `Qwen/Qwen3-Embedding-0.6B` | `qwen3` | Last token, causal | - | Causal `varlen_attn` + Triton | `min_cos=0.9999934` |
+| `BAAI/bge-code-v1`, `jinaai/jina-code-embeddings-0.5b` | `qwen2` | Last token, causal | - | Causal `varlen_attn` | `2.46x / 2.60x` vs padded |
+| `bge-base-zh-v1.5`, `bge-small-zh-v1.5`, BERT/MPNet | `bert` / `mpnet` | Mean/CLS (`1_Pooling`) | Optional heads | Length-sorted padded | `min_cos > 0.999999` |
+| `gte-modernbert-base`, `modernbert-embed-base` | `modernbert` | Mean/CLS (`1_Pooling`) | - | Length-sorted padded | Built-in profile |
+| `nomic-embed-text-*`, `gte-multilingual-base` | `nomic_bert` / `new` | Mean/CLS (`1_Pooling`) | - | Length-sorted padded | Built-in profile |
+| `google/embeddinggemma-300m` / Gemma family | `gemma3_text` / `gemma2` / `gemma` | Mean / `1_Pooling` (bf16) | - | Length-sorted padded | Gated HF repo (HF token) |
+| `jina-embeddings-v5-text-small` / `nano` | `jina_embeddings_v5` | Last token | - | Length-sorted padded | `min_cos=0.9999983` |
+| `jina-embeddings-v3` | `xlm-roberta` (`auto_map`) | Mean (bf16) | - | Length-sorted padded | Auto `trust_remote_code` |
+
+**Extensible to any Hugging Face encoder**: models with a standard `1_Pooling/config.json` run out of the box even if their `model_type` is unlisted. For custom architectures or packed CUDA acceleration, register them directly with `register_profile_builder` and `register_packed_adapter` (see [Task Guides](./guides.md#4-registering-a-custom-model-or-packed-adapter)).
+
+## Reranking models (`CrossEncoderReranker`)
+
+| Architecture | Representative models | Output of `score()` | Notes |
+|---|---|---|---|
+| Sequence classification (`num_labels=1`) | `BAAI/bge-reranker-v2-m3`, ModernBERT rerankers | Raw regression logits | Exact `0.0` diff vs HF; length sorting `+54.5%` |
+| CausalLM Yes/No (`ForCausalLM`) | `Qwen/Qwen3-Reranker-0.6B` and Qwen3-Reranker family | `P(yes)` probability in `[0, 1]` | Official `chat_template`, custom `instruction`, left padding |
+
+## Multimodal models (`MultiModalEncoder`)
+
+| Model | Capabilities | Parity |
 |---|---|---|
-| `jinaai/jina-embeddings-v4` | Text & image single-vectors (2048-d) or native 128-d multi-vectors (`multi_vector=True`); inference-time task LoRA switching (`retrieval`, `text-matching`, `code`); `truncate_dim` | Text cosine `0.99999994` vs official `encode_text`, image `1.0` vs `encode_image` (bf16, CUDA) |
-
-Requires `trust_remote_code=True` (set internally) and `peft` (`pip install -e ".[torch,multimodal]"`). Audio and video are not supported.
+| `jinaai/jina-embeddings-v4` | Text & image single-vectors (2048-d, Matryoshka `truncate_dim`) or native 128-d multi-vectors (`multi_vector=True`); runtime task LoRA switching (`retrieval`, `text-matching`, `code`) | Text `0.99999994`, image `1.0` vs official |

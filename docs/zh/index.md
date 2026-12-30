@@ -19,29 +19,24 @@ hero:
       text: GitHub
       link: https://github.com/li-xiu-qi/vjet
 features:
-  - title: 跨硬件高效推理
-    details: CUDA 上用无填充打包 varlen_attn 和融合 Triton 算子加速，ROCm 与 CPU 自动切换为按长度排序的 padded 路径，同时提供不依赖 PyTorch 的 ONNX Runtime 后端。
-  - title: 单次前向输出多种向量
-    details: 调用 encode_hybrid 只需一次前向计算，即可同时得到稠密向量、稀疏词权重和 ColBERT 多向量，并内置交叉编码器与因果 Yes/No 重排器。
-  - title: 兼容主流 HTTP 协议
-    details: 内置基于标准库的 HTTP 服务，兼容 OpenAI /v1/embeddings、TEI /embed 和 Cohere/Jina rerank 协议，可选 orjson 加速和 Bearer 鉴权。
-  - title: 精度对齐、数据透明
-    details: 每项基准测试都在相同语料、精度和 max_length 下统计与 Hugging Face 的最差余弦相似度（min_cos_vs_hf），并提供原始结果日志。
+  - title: 提速 3.4 倍，显存降 84%
+    details: CUDA 无填充打包 varlen_attn 与融合 Triton 算子消除变长文本的填充浪费，约 7.6 秒冷启动、仅占 1.5 GB PyTorch 显存。
+  - title: 一次前向搞定三路混合检索
+    details: encode_hybrid 单次前向同时输出稠密向量、稀疏词权重和 ColBERT 多向量，内置交叉编码器与 CausalLM 指令重排。
+  - title: 无缝接入现有 RAG 生态
+    details: 原生兼容 OpenAI /v1/embeddings、TEI /embed 和 Cohere /v1/rerank，可直接作为 Milvus、Qdrant、LangChain、LlamaIndex 的算力层。
+  - title: 从 CUDA GPU 到零 PyTorch CPU
+    details: 一套接口覆盖 NVIDIA CUDA、AMD ROCm 以及不依赖 PyTorch 的 ONNX Runtime + Rust 分词后端，轻松落地云端与端侧。
 ---
 
-## 为什么做 VJet
+## 为真实检索与 RAG 场景设计
 
-vLLM、SGLang 这类通用大模型服务引擎主要面向文本生成，用它们跑向量接口往往要等几十秒冷启动、占用大量显存；Hugging Face 和 Sentence-Transformers 导入方便，但在变长文本批量推理上吞吐偏低。
-
-**VJet** 把两者的优点合二为一：作为一个轻量 Python 包，几秒钟就能启动，只占一小部分显存，同时提供 Python API、命令行工具和兼容主流协议的 HTTP 服务。
+- **高吞吐入库与低延迟在线服务**：替代慢吞吞的原生 Hugging Face 推理循环，也不必为了算向量去背 45 秒冷启动、十几 GB 显存的重型大模型引擎。直接对接 OpenAI SDK、Milvus 或 Qdrant，详见 [快速上手](./quickstart.md) 与 [HTTP API](./http-api.md)。
+- **三路混合召回 + 精排拉满检索效果**：一次 `encode_hybrid` 同时拿到语义向量、关键词稀疏权重和 ColBERT 多向量，再用 `bge-reranker-v2-m3` 或支持自定义指令的 `Qwen3-Reranker` 做精排。详见 [进阶用法](./guides.md)。
+- **极简 CPU 与端侧部署**：导出一次 ONNX 即可彻底脱离 PyTorch 和 `transformers` 运行，FP32 精度下比 FastEmbed 快 +8.4%。详见 [部署、调优与排障](./deployment.md)。
 
 ## 性能概览
 
 ![VJet 吞吐量、冷启动与显存占用对比图](/benchmark-overview-zh.svg)
 
-完整测试数据、ROCm 对比与原始 JSON 结果见 [基准实测](./benchmarks.md)。
-
-## 能力边界
-
-- **支持范围**：稠密向量、稀疏词权重、ColBERT 多向量、交叉编码器与因果 Yes/No 重排、图文多模态向量（`jina-embeddings-v4`）。
-- **明确不做**：模型训练、向量数据库或 ANN/PLAID 索引、检索编排以及大模型文本生成。
+与 vLLM、SGLang、TEI、FastEmbed 的完整实测数据见 [基准实测](./benchmarks.md)。

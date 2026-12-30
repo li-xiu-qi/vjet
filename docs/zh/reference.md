@@ -183,6 +183,23 @@ export_onnx_model(
 | `-o`, `--output FILE` | 标准输出 | 将 JSON 结果写入文件 |
 | `--local-files-only` | 关闭 | 禁止访问 Hugging Face Hub |
 
+### `vjet bench`
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `--model MODEL` | 必填 | 本地模型目录或 Hugging Face 仓库 ID |
+| `--device DEVICE` | `cuda` | 运行设备（`cuda`、`cpu`、`auto`） |
+| `--backend {auto,torch,onnx}` | `auto` | 执行后端 |
+| `--num-texts N` | `128` | 合成变长测试文本条数 |
+| `--batch-size N` | `32` | 批大小 |
+| `--max-length N` | `512` | 最大序列长度 |
+| `--warmup N` | `2` | 计时前预热次数 |
+| `--runs N` | `3` | 计时轮次（取中位数） |
+| `--dtype DTYPE` | 模型默认 | 可选 PyTorch 精度覆盖（`float16`、`bfloat16`、`float32`） |
+| `--compare-padded` | 关闭 | 同时在 PyTorch 跑 `use_packed=False`，输出加速比与 `min_cos_vs_padded` |
+| `-o`, `--output FILE` | 标准输出 | 将 JSON 基准结果写入文件 |
+| `--local-files-only` | 关闭 | 禁止访问 Hugging Face Hub |
+
 ## 3. 环境变量
 
 | 变量名 | 使用方 | 作用 |

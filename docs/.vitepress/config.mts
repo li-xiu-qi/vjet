@@ -17,6 +17,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Quickstart', link: '/quickstart' },
+          { text: 'Tutorials', link: '/tutorials' },
           { text: 'Guides', link: '/guides' },
           { text: 'Reference', link: '/reference' },
           { text: 'Benchmarks', link: '/benchmarks' },
@@ -28,15 +29,30 @@ export default defineConfig({
             items: [
               { text: 'Overview', link: '/' },
               { text: 'Quickstart & CLI', link: '/quickstart' },
+              { text: 'Hands-On Tutorials', link: '/tutorials' },
               { text: 'Model Coverage', link: '/models' },
             ],
           },
           {
-            text: 'Guides & Operations',
+            text: 'Vector Search Course',
             items: [
-              { text: 'Task Guides', link: '/guides' },
+              { text: '1. Vector Search Basics', link: '/vector-search-basics' },
+              { text: '2. Dense & Sparse Embeddings', link: '/embeddings' },
+              { text: '3. Text Chunking', link: '/chunking' },
+              { text: '4. ColBERT Multi-Vector', link: '/colbert' },
+              { text: '5. Reranking', link: '/reranking' },
+              { text: '6. Multimodal Retrieval', link: '/multimodal' },
+              { text: '7. Compression & Quantization', link: '/compression' },
+              { text: '8. Retrieval Evaluation', link: '/evaluation' },
+              { text: '9. Building RAG with VJet', link: '/rag' },
+            ],
+          },
+          {
+            text: 'Serving & Operations',
+            items: [
               { text: 'HTTP API', link: '/http-api' },
               { text: 'Deployment & Tuning', link: '/deployment' },
+              { text: 'Extending & Agent Skills', link: '/guides' },
             ],
           },
           {
@@ -48,6 +64,7 @@ export default defineConfig({
             ],
           },
         ],
+        outline: { level: [2, 3] },
         footer: {
           message: 'Released under the Apache-2.0 License.',
           copyright: 'Copyright © 2026 li-xiu-qi',
@@ -62,6 +79,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '快速上手', link: '/zh/quickstart' },
+          { text: '实战教程', link: '/zh/tutorials' },
           { text: '进阶用法', link: '/zh/guides' },
           { text: '参数速查', link: '/zh/reference' },
           { text: '基准测试', link: '/zh/benchmarks' },
@@ -73,15 +91,30 @@ export default defineConfig({
             items: [
               { text: '概览', link: '/zh/' },
               { text: '快速上手与 CLI', link: '/zh/quickstart' },
+              { text: '实战教程', link: '/zh/tutorials' },
               { text: '模型支持矩阵', link: '/zh/models' },
             ],
           },
           {
-            text: '进阶与部署',
+            text: '向量搜索体系课',
             items: [
-              { text: '进阶用法', link: '/zh/guides' },
+              { text: '1. 向量搜索与语义检索基础', link: '/zh/vector-search-basics' },
+              { text: '2. 稠密与稀疏向量推理', link: '/zh/embeddings' },
+              { text: '3. 文本分块与入库前处理', link: '/zh/chunking' },
+              { text: '4. ColBERT 多向量推理', link: '/zh/colbert' },
+              { text: '5. 文档重排推理', link: '/zh/reranking' },
+              { text: '6. 跨模态与视觉文档检索', link: '/zh/multimodal' },
+              { text: '7. 向量压缩与量化漏斗', link: '/zh/compression' },
+              { text: '8. 检索系统离线评测', link: '/zh/evaluation' },
+              { text: '9. 基于 VJet 组合构建 RAG', link: '/zh/rag' },
+            ],
+          },
+          {
+            text: '服务与运维',
+            items: [
               { text: 'HTTP API', link: '/zh/http-api' },
               { text: '部署、调优与排障', link: '/zh/deployment' },
+              { text: '自定义扩展与 Agent Skills', link: '/zh/guides' },
             ],
           },
           {
@@ -93,7 +126,7 @@ export default defineConfig({
             ],
           },
         ],
-        outline: { label: '本页目录' },
+        outline: { level: [2, 3], label: '本页目录' },
         docFooter: { prev: '上一页', next: '下一页' },
         returnToTopLabel: '返回顶部',
         sidebarMenuLabel: '菜单',

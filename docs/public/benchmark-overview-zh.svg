@@ -1,60 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="440" viewBox="0 0 980 440" role="img" aria-label="吞吐量对比 (texts/s，越高越好)">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="560" viewBox="0 0 760 560" role="img" aria-label="吞吐量对比 (texts/s，越高越好)">
   <defs>
     <style>
       .t { font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
     </style>
+    <linearGradient id="vjetBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="vjetBlueSoft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="979" height="439" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
-  <line x1="510" y1="24" x2="510" y2="392" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="28" y="42" class="t" font-size="15" font-weight="700" fill="#0F172A">吞吐量对比 (texts/s，越高越好)</text>
-  <text x="28" y="72" class="t" font-size="12.5" font-weight="600" fill="#334155">Qwen3-Embedding-0.6B (GB10)</text>
-  <line x1="142" y1="82" x2="142" y2="197" stroke="#CBD5E1" stroke-width="1"/>
-  <text x="28" y="97" class="t" font-size="12" font-weight="600" fill="#0F172A">VJet (进程内)</text>
-  <rect x="142" y="84" width="221.4" height="18" rx="4" fill="#2563EB"/>
-  <text x="371.4" y="97" class="t" font-size="11.5" font-weight="700" fill="#1D4ED8">731.7 (3.4x)</text>
-  <text x="28" y="128" class="t" font-size="12" font-weight="600" fill="#0F172A">VJet (HTTP)</text>
-  <rect x="142" y="115" width="200.0" height="18" rx="4" fill="#3B82F6"/>
-  <text x="350.0" y="128" class="t" font-size="11.5" font-weight="700" fill="#1D4ED8">661.0 (+67% vs TEI)</text>
-  <text x="28" y="159" class="t" font-size="12" font-weight="400" fill="#475569">TEI 1.10 (HTTP)</text>
-  <rect x="142" y="146" width="119.6" height="18" rx="4" fill="#94A3B8"/>
-  <text x="269.6" y="159" class="t" font-size="11.5" font-weight="500" fill="#475569">395.1</text>
-  <text x="28" y="190" class="t" font-size="12" font-weight="400" fill="#475569">HF / ST (排序)</text>
-  <rect x="142" y="177" width="65.4" height="18" rx="4" fill="#CBD5E1"/>
-  <text x="215.4" y="190" class="t" font-size="11.5" font-weight="500" fill="#475569">216.2</text>
-  <text x="28" y="238" class="t" font-size="12.5" font-weight="600" fill="#334155">BAAI/bge-m3 (RTX 3080)</text>
-  <line x1="142" y1="248" x2="142" y2="332" stroke="#CBD5E1" stroke-width="1"/>
-  <text x="28" y="263" class="t" font-size="12" font-weight="600" fill="#0F172A">VJet (packed)</text>
-  <rect x="142" y="250" width="166.9" height="18" rx="4" fill="#2563EB"/>
-  <text x="316.9" y="263" class="t" font-size="11.5" font-weight="700" fill="#1D4ED8">551.5 (+8% vs vLLM)</text>
-  <text x="28" y="294" class="t" font-size="12" font-weight="400" fill="#475569">vLLM 0.36</text>
-  <rect x="142" y="281" width="154.5" height="18" rx="4" fill="#94A3B8"/>
-  <text x="304.5" y="294" class="t" font-size="11.5" font-weight="500" fill="#475569">510.6</text>
-  <text x="28" y="325" class="t" font-size="12" font-weight="400" fill="#475569">HF (排序)</text>
-  <rect x="142" y="312" width="123.3" height="18" rx="4" fill="#CBD5E1"/>
-  <text x="273.3" y="325" class="t" font-size="11.5" font-weight="500" fill="#475569">407.5</text>
-  <text x="536" y="42" class="t" font-size="15" font-weight="700" fill="#0F172A">冷启动时间 · RTX 3080 (秒，越低越好)</text>
-  <line x1="622" y1="64" x2="622" y2="154" stroke="#CBD5E1" stroke-width="1"/>
-  <text x="536" y="79" class="t" font-size="12" font-weight="600" fill="#0F172A">VJet</text>
-  <rect x="622" y="66" width="29.7" height="18" rx="4" fill="#2563EB"/>
-  <text x="659.7" y="79" class="t" font-size="11.5" font-weight="700" fill="#1D4ED8">7.6 s (快约 6x)</text>
-  <text x="536" y="113" class="t" font-size="12" font-weight="400" fill="#475569">HF</text>
-  <rect x="622" y="100" width="35.9" height="18" rx="4" fill="#CBD5E1"/>
-  <text x="665.9" y="113" class="t" font-size="11.5" font-weight="500" fill="#475569">9.2 s</text>
-  <text x="536" y="147" class="t" font-size="12" font-weight="400" fill="#475569">vLLM 0.36</text>
-  <rect x="622" y="134" width="194.0" height="18" rx="4" fill="#94A3B8"/>
-  <text x="824.0" y="147" class="t" font-size="11.5" font-weight="500" fill="#475569">49.9 s</text>
-  <line x1="536" y1="196" x2="952" y2="196" stroke="#F1F5F9" stroke-width="1.5"/>
-  <text x="536" y="226" class="t" font-size="15" font-weight="700" fill="#0F172A">显存占用 · Qwen3-0.6B, RTX 3080 (GB，越低越好)</text>
-  <line x1="622" y1="248" x2="622" y2="338" stroke="#CBD5E1" stroke-width="1"/>
-  <text x="536" y="263" class="t" font-size="12" font-weight="600" fill="#0F172A">VJet</text>
-  <rect x="622" y="250" width="66.1" height="18" rx="4" fill="#2563EB"/>
-  <text x="696.1" y="263" class="t" font-size="11.5" font-weight="700" fill="#1D4ED8">5.2 GB (PyTorch 1.5 GB)</text>
-  <text x="536" y="297" class="t" font-size="12" font-weight="400" fill="#475569">SGLang 1.0</text>
-  <rect x="622" y="284" width="164.7" height="18" rx="4" fill="#94A3B8"/>
-  <text x="794.7" y="297" class="t" font-size="11.5" font-weight="500" fill="#475569">12.9 GB</text>
-  <text x="536" y="331" class="t" font-size="12" font-weight="400" fill="#475569">vLLM 0.36</text>
-  <rect x="622" y="318" width="192.6" height="18" rx="4" fill="#94A3B8"/>
-  <text x="822.6" y="331" class="t" font-size="11.5" font-weight="500" fill="#475569">15.1 GB</text>
-  <line x1="28" y1="398" x2="952" y2="398" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="28" y="420" class="t" font-size="11" fill="#64748B">测试条件：4,096 条中英混合文本，fp16，max_length=1024，同机严格串行实测。相对 Hugging Face 最差余弦相似度 min_cos &gt;= 0.99995。</text>
+  <rect x="0.5" y="0.5" width="759" height="559" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28" y="38" class="t" font-size="17" font-weight="700" fill="#0F172A">吞吐量对比 (texts/s，越高越好)</text>
+  <text x="28" y="66" class="t" font-size="13.5" font-weight="600" fill="#334155">Qwen3-Embedding-0.6B (NVIDIA GB10)</text>
+  <line x1="168" y1="75" x2="168" y2="205" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="28" y="93.5" class="t" font-size="13.5" font-weight="700" fill="#0F172A">VJet (进程内)</text>
+  <rect x="168" y="78" width="375.5" height="22" rx="5" fill="url(#vjetBlue)"/>
+  <text x="553.5" y="93.5" class="t" font-size="13.0" font-weight="700" fill="#1D4ED8">731.7  (3.4x)</text>
+  <text x="28" y="127.5" class="t" font-size="13.5" font-weight="700" fill="#0F172A">VJet (HTTP)</text>
+  <rect x="168" y="112" width="339.2" height="22" rx="5" fill="url(#vjetBlueSoft)"/>
+  <text x="517.2" y="127.5" class="t" font-size="13.0" font-weight="700" fill="#1D4ED8">661.0  (+67% vs TEI)</text>
+  <text x="28" y="161.5" class="t" font-size="13.5" font-weight="500" fill="#475569">TEI 1.10 (HTTP)</text>
+  <rect x="168" y="146" width="202.7" height="22" rx="5" fill="#94A3B8"/>
+  <text x="380.7" y="161.5" class="t" font-size="13.0" font-weight="500" fill="#475569">395.1</text>
+  <text x="28" y="195.5" class="t" font-size="13.5" font-weight="500" fill="#475569">HF / ST (排序)</text>
+  <rect x="168" y="180" width="110.9" height="22" rx="5" fill="#CBD5E1"/>
+  <text x="288.9" y="195.5" class="t" font-size="13.0" font-weight="500" fill="#475569">216.2</text>
+  <text x="28" y="232" class="t" font-size="13.5" font-weight="600" fill="#334155">BAAI/bge-m3 (RTX 3080)</text>
+  <line x1="168" y1="241" x2="168" y2="337" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="28" y="259.5" class="t" font-size="13.5" font-weight="700" fill="#0F172A">VJet (packed)</text>
+  <rect x="168" y="244" width="283.0" height="22" rx="5" fill="url(#vjetBlue)"/>
+  <text x="461.0" y="259.5" class="t" font-size="13.0" font-weight="700" fill="#1D4ED8">551.5  (+8% vs vLLM)</text>
+  <text x="28" y="293.5" class="t" font-size="13.5" font-weight="500" fill="#475569">vLLM 0.36</text>
+  <rect x="168" y="278" width="262.0" height="22" rx="5" fill="#94A3B8"/>
+  <text x="440.0" y="293.5" class="t" font-size="13.0" font-weight="500" fill="#475569">510.6</text>
+  <text x="28" y="327.5" class="t" font-size="13.5" font-weight="500" fill="#475569">HF (排序)</text>
+  <rect x="168" y="312" width="209.1" height="22" rx="5" fill="#CBD5E1"/>
+  <text x="387.1" y="327.5" class="t" font-size="13.0" font-weight="500" fill="#475569">407.5</text>
+  <line x1="28" y1="362" x2="732" y2="362" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="380" y1="376" x2="380" y2="508" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28" y="394" class="t" font-size="15" font-weight="700" fill="#0F172A">冷启动时间 · RTX 3080 (越低越好)</text>
+  <line x1="114" y1="409" x2="114" y2="501" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="28" y="427.5" class="t" font-size="13" font-weight="700" fill="#0F172A">VJet</text>
+  <rect x="114" y="412" width="24.8" height="20" rx="5" fill="url(#vjetBlue)"/>
+  <text x="148.8" y="427.5" class="t" font-size="12.5" font-weight="700" fill="#1D4ED8">7.6 s  (快 6x)</text>
+  <text x="28" y="460.5" class="t" font-size="13" font-weight="500" fill="#475569">HF</text>
+  <rect x="114" y="445" width="29.9" height="20" rx="5" fill="#CBD5E1"/>
+  <text x="153.9" y="460.5" class="t" font-size="12.5" font-weight="500" fill="#475569">9.2 s</text>
+  <text x="28" y="493.5" class="t" font-size="13" font-weight="500" fill="#475569">vLLM 0.36</text>
+  <rect x="114" y="478" width="161.7" height="20" rx="5" fill="#94A3B8"/>
+  <text x="285.7" y="493.5" class="t" font-size="12.5" font-weight="500" fill="#475569">49.9 s</text>
+  <text x="404" y="394" class="t" font-size="15" font-weight="700" fill="#0F172A">显存占用 · Qwen3-0.6B (越低越好)</text>
+  <line x1="496" y1="409" x2="496" y2="501" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="404" y="427.5" class="t" font-size="13" font-weight="700" fill="#0F172A">VJet</text>
+  <rect x="496" y="412" width="51.9" height="20" rx="5" fill="url(#vjetBlue)"/>
+  <text x="557.9" y="427.5" class="t" font-size="12.5" font-weight="700" fill="#1D4ED8">5.2 GB (1.5G torch)</text>
+  <text x="404" y="460.5" class="t" font-size="13" font-weight="500" fill="#475569">SGLang 1.0</text>
+  <rect x="496" y="445" width="129.4" height="20" rx="5" fill="#94A3B8"/>
+  <text x="635.4" y="460.5" class="t" font-size="12.5" font-weight="500" fill="#475569">12.9 GB</text>
+  <text x="404" y="493.5" class="t" font-size="13" font-weight="500" fill="#475569">vLLM 0.36</text>
+  <rect x="496" y="478" width="151.3" height="20" rx="5" fill="#94A3B8"/>
+  <text x="657.3" y="493.5" class="t" font-size="12.5" font-weight="500" fill="#475569">15.1 GB</text>
+  <line x1="28" y1="522" x2="732" y2="522" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="28" y="544" class="t" font-size="12" fill="#64748B">4,096 条中英混合文本 · fp16 · max_length=1024 · 同机串行实测 · 最差余弦 min_cos &gt;= 0.99995</text>
 </svg>

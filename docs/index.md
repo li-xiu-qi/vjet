@@ -19,29 +19,24 @@ hero:
       text: GitHub
       link: https://github.com/li-xiu-qi/vjet
 features:
-  - title: Fast, focused execution
-    details: Padding-free packed varlen_attn + fused Triton kernels on CUDA, length-sorted padded fallback on ROCm/CPU, and a zero-PyTorch ONNX Runtime backend.
-  - title: One-pass multi-vector heads
-    details: Dense vectors, sparse lexical weights, and ColBERT token multi-vectors from a single backbone pass via encode_hybrid, plus cross-encoder and causal Yes/No rerankers.
-  - title: Standards-compatible HTTP
-    details: OpenAI /v1/embeddings, TEI /embed, and Cohere/Jina rerank protocols with optional orjson serialization and Bearer auth, without FastAPI or Go.
-  - title: Verified parity, honest numbers
-    details: Every benchmark records worst-case cosine parity (min_cos_vs_hf) against Hugging Face on identical corpus, precision, and max_length.
+  - title: 3.4x faster, 84% less VRAM
+    details: Padding-free packed varlen_attn and fused Triton kernels eliminate wasted compute on variable-length text, starting in ~7.6s with 1.5 GB PyTorch VRAM.
+  - title: One-pass hybrid retrieval
+    details: Compute dense vectors, sparse lexical weights, and ColBERT token multi-vectors in a single forward pass, plus cross-encoder and CausalLM reranking.
+  - title: Drop-in OpenAI, TEI & Cohere API
+    details: Serve /v1/embeddings, /embed, /rerank, and /v1/rerank directly to OpenAI SDK, Milvus, Qdrant, LangChain, and LlamaIndex with optional orjson acceleration.
+  - title: GPU to zero-PyTorch CPU
+    details: Run the same API across NVIDIA CUDA, AMD ROCm, and a zero-PyTorch ONNX Runtime + Rust tokenizers backend for edge and CPU deployments.
 ---
 
-## Why VJet exists
+## Built for real-world RAG & search
 
-General LLM serving engines (vLLM, SGLang) are built first for autoregressive text generation: serving embeddings means 45s+ cold starts and 10+ GB of VRAM. Hugging Face and Sentence-Transformers are easy to import, but slow on variable-length batches.
-
-**VJet** gives you both: a lightweight Python package that starts in seconds, uses a fraction of the GPU memory, and exposes clean Python, CLI, and HTTP interfaces.
+- **High-throughput vector indexing & online serving**: Replace slow Hugging Face loops or heavyweight 45s-cold-start LLM servers with a dedicated Python engine that pairs directly with Milvus, Qdrant, or any OpenAI SDK client. See [Quickstart](./quickstart.md) and [HTTP API](./http-api.md).
+- **Higher recall with one-pass hybrid + rerank**: Combine dense semantics, exact-term sparse weights, and ColBERT late interaction in one `encode_hybrid` call, then rerank top candidates with `bge-reranker-v2-m3` or instruction-steered `Qwen3-Reranker`. See [Task Guides](./guides.md).
+- **Lightweight CPU & edge deployment**: Export once to ONNX and deploy anywhere with zero PyTorch or `transformers` dependencies, outperforming FastEmbed FP32 by +8.4% at `1.0` cosine parity. See [Deployment & Tuning](./deployment.md).
 
 ## Benchmarks at a glance
 
 ![VJet throughput, cold start and VRAM comparison](/benchmark-overview.svg)
 
-Full tables, ROCm numbers, and raw JSON logs live in [Benchmarks](./benchmarks.md).
-
-## Scope boundary
-
-- **In scope**: dense embeddings, sparse lexical weights, ColBERT multi-vectors, cross-encoder and causal Yes/No reranking, multimodal embeddings (`jina-embeddings-v4`).
-- **Out of scope**: model training, vector databases or ANN/PLAID indexes, retrieval orchestration, and LLM text generation.
+Full head-to-head tables vs vLLM, SGLang, TEI, and FastEmbed: [Benchmarks](./benchmarks.md).
